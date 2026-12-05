@@ -1,0 +1,62 @@
+* ------------------------------------------------------------------------------.
+* 分析模块 5：中介效应检验（温忠麟三步回归 + Hayes PROCESS Model {{ model_number }}）.
+* ------------------------------------------------------------------------------.
+{% if vars_to_standardize %}
+* 仅对连续变量进行 Z 分数标准化（严禁对二分类或多分类自变量 X 标准化）.
+DESCRIPTIVES VARIABLES={{ vars_to_standardize | join(' ') }}
+  /SAVE.
+{% endif %}
+
+* [Step 1] 总效应回归：X -> Y.
+REGRESSION
+  /MISSING LISTWISE
+  /STATISTICS COEFF OUTS R ANOVA
+  /CRITERIA=PIN(.05) POUT(.10)
+  /NOORIGIN
+  /DEPENDENT {{ y_eff }}
+  /METHOD=ENTER {{ x_eff }}{% if covs_eff %} {{ covs_eff | join(' ') }}{% endif %}.
+
+* [Step 2] 路径 a 回归：X -> M.
+{% for m_var in m_eff %}
+REGRESSION
+  /MISSING LISTWISE
+  /STATISTICS COEFF OUTS R ANOVA
+  /CRITERIA=PIN(.05) POUT(.10)
+  /NOORIGIN
+  /DEPENDENT {{ m_var }}
+  /METHOD=ENTER {{ x_eff }}{% if covs_eff %} {{ covs_eff | join(' ') }}{% endif %}.
+{% endfor %}
+
+* [Step 3] 路径 b 与直接效应 c' 回归：X + M -> Y.
+REGRESSION
+  /MISSING LISTWISE
+  /STATISTICS COEFF OUTS R ANOVA COLLIN TOL
+  /CRITERIA=PIN(.05) POUT(.10)
+  /NOORIGIN
+  /DEPENDENT {{ y_eff }}
+  /METHOD=ENTER {{ x_eff }} {{ m_eff | join(' ') }}{% if covs_eff %} {{ covs_eff | join(' ') }}{% endif %}.
+
+{% if run_process %}
+* ------------------------------------------------------------------------------.
+* 轨道 2：独立 OMS TEXT 拦截 Hayes PROCESS 纯文本输出.
+* ------------------------------------------------------------------------------.
+OMS
+  /SELECT TEXTS
+  /DESTINATION FORMAT=TEXT OUTFILE='{{ process_txt_path | spss_escape }}'
+  /TAG='{{ oms_tag }}'.
+
+PROCESS y={{ y_eff }}
+  /x={{ x_eff }}
+  /m={{ m_eff | join(' ') }}
+{% if covs_eff %}  /cov={{ covs_eff | join(' ') }}
+{% endif %}  /model={{ model_number }}
+  /boot={{ bootstrap_samples }}
+  /conf={{ confidence_level }}
+  /total=1
+  /effsize=1
+{% if x_is_multicategorical %}  /mcx=1
+{% endif %}  /longname=1
+  /seed=42.
+
+OMSEND TAG=['{{ oms_tag }}'].
+{% endif %}

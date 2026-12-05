@@ -1,0 +1,22 @@
+[package]
+name = "spss-agent-desktop"
+version = "0.2.0"
+description = "spss-agent 教育心理学实证分析桌面端（Tauri v2 + React + Python）"
+authors = ["spss-agent"]
+edition = "2021"
+
+[lib]
+name = "spss_agent_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

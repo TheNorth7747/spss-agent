@@ -1,0 +1,59 @@
+* ------------------------------------------------------------------------------.
+* M1/M2: 变量标签、值标签、废卷筛查、反向计分与维度合成.
+* ------------------------------------------------------------------------------.
+{% if variable_mappings %}
+VARIABLE LABELS
+{% for vm in variable_mappings %}
+  {{ vm.spss_name }} '{{ (vm.label or vm.original_name) | spss_escape }}'
+{% endfor %}.
+{% for vm in variable_mappings %}
+{% if vm.value_labels %}
+VALUE LABELS {{ vm.spss_name }}
+{% for code, text in vm.value_labels.items() %}
+  {{ code }} '{{ text | spss_escape }}'
+{% endfor %}.
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if has_row_filters %}
+* 废卷筛查（注意：连续相同作答直线检测已在 Python 预清洗中同步标记）.
+{% if duration_column and min_duration_seconds is not none %}
+SELECT IF (NOT MISSING({{ duration_column }}) AND {{ duration_column }} >= {{ min_duration_seconds }}).
+{% endif %}
+{% for chk in attention_checks %}
+SELECT IF ({{ chk.column }} = {{ chk.spss_literal }}).
+{% endfor %}
+{% if max_missing_count is not none and scale_cols %}
+SELECT IF (NMISS({{ scale_cols | join(', ') }}) <= {{ max_missing_count }}).
+{% endif %}
+{% if drop_zero_variance and scale_cols and scale_cols | length >= 2 %}
+SELECT IF (SD({{ scale_cols | join(', ') }}) > 0).
+{% endif %}
+EXECUTE.
+{% endif %}
+
+{% if reverse_specs %}
+* 反向计分处理（每题仅反向一次）.
+{% for rev in reverse_specs %}
+{% if rev.is_integer_scale %}
+RECODE {{ rev.item }} {{ rev.recode_pairs }} .
+{% else %}
+COMPUTE {{ rev.item }} = ({{ rev.max_val }} + {{ rev.min_val }}) - {{ rev.item }}.
+{% endif %}
+{% endfor %}
+EXECUTE.
+{% endif %}
+
+{% if dimensions %}
+* 量表维度合成.
+{% for dim in dimensions %}
+{% if dim.aggregation == 'mean' %}
+COMPUTE {{ dim.name }} = MEAN({{ dim.items | join(', ') }}).
+{% else %}
+COMPUTE {{ dim.name }} = SUM({{ dim.items | join(', ') }}).
+{% endif %}
+VARIABLE LABELS {{ dim.name }} '{{ (dim.label or dim.name) | spss_escape }}'.
+{% endfor %}
+EXECUTE.
+{% endif %}

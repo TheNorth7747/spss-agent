@@ -1,0 +1,11 @@
+* ------------------------------------------------------------------------------.
+* 分析模块 1：样本表征与描述统计.
+* ------------------------------------------------------------------------------.
+{% if categorical_vars %}
+FREQUENCIES VARIABLES={{ categorical_vars | join(' ') }}
+  /ORDER=ANALYSIS.
+{% endif %}
+{% if continuous_vars %}
+DESCRIPTIVES VARIABLES={{ continuous_vars | join(' ') }}
+  /STATISTICS=MEAN STDDEV MIN MAX.
+{% endif %}

@@ -1,0 +1,396 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<outputTree xmlns="http://xml.spss.com/spss/oms">
+  <command command="Frequencies">
+    <pivotTable subType="Frequencies" varName="Gender" label="性别">
+      <dimension axis="column">
+        <category text="Frequency"/>
+        <category text="Percent"/>
+        <category text="Valid Percent"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="男">
+          <cell number="92"/>
+          <cell number="48.94"/>
+          <cell number="48.94"/>
+        </category>
+        <category text="女">
+          <cell number="96"/>
+          <cell number="51.06"/>
+          <cell number="51.06"/>
+        </category>
+        <category text="Total">
+          <cell number="188"/>
+          <cell number="100.0"/>
+          <cell number="100.0"/>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Descriptives">
+    <pivotTable subType="Descriptive Statistics">
+      <dimension axis="column">
+        <category text="N"/>
+        <category text="Minimum"/>
+        <category text="Maximum"/>
+        <category text="Mean"/>
+        <category text="Std. Deviation"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="Motivation">
+          <cell number="188"/>
+          <cell number="1.50"/>
+          <cell number="5.00"/>
+          <cell number="3.62"/>
+          <cell number="0.74"/>
+        </category>
+        <category text="SelfEfficacy">
+          <cell number="188"/>
+          <cell number="1.67"/>
+          <cell number="5.00"/>
+          <cell number="3.78"/>
+          <cell number="0.69"/>
+        </category>
+        <category text="MentalHealth">
+          <cell number="188"/>
+          <cell number="1.67"/>
+          <cell number="5.00"/>
+          <cell number="3.85"/>
+          <cell number="0.66"/>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="T-Test">
+    <pivotTable subType="Group Statistics" groupVar="Group">
+      <dimension axis="column">
+        <category text="N"/>
+        <category text="Mean"/>
+        <category text="Std. Deviation"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="PostScore">
+          <category text="实验班">
+            <cell number="94"/>
+            <cell number="76.40"/>
+            <cell number="6.50"/>
+          </category>
+          <category text="对照班">
+            <cell number="94"/>
+            <cell number="71.20"/>
+            <cell number="6.80"/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="Independent Samples Test">
+      <dimension axis="column">
+        <category text="Sig."/>
+        <category text="t"/>
+        <category text="df"/>
+        <category text="Two-Sided p"/>
+        <category text="Mean Difference"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="PostScore">
+          <category text="Equal variances assumed">
+            <cell number="0.412"/>
+            <cell number="5.357"/>
+            <cell number="186"/>
+            <cell number="0.0001"/>
+            <cell number="5.20"/>
+          </category>
+          <category text="Equal variances not assumed">
+            <cell text=""/>
+            <cell number="5.357"/>
+            <cell number="185.6"/>
+            <cell number="0.0001"/>
+            <cell number="5.20"/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Oneway">
+    <pivotTable subType="Descriptives">
+      <dimension axis="column">
+        <category text="N"/>
+        <category text="Mean"/>
+        <category text="Std. Deviation"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="MentalHealth">
+          <category text="大一">
+            <cell number="62"/>
+            <cell number="3.52"/>
+            <cell number="0.61"/>
+          </category>
+          <category text="大二">
+            <cell number="64"/>
+            <cell number="3.84"/>
+            <cell number="0.64"/>
+          </category>
+          <category text="大三">
+            <cell number="62"/>
+            <cell number="4.12"/>
+            <cell number="0.58"/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="ANOVA">
+      <dimension axis="column">
+        <category text="Sum of Squares"/>
+        <category text="df"/>
+        <category text="F"/>
+        <category text="Sig."/>
+      </dimension>
+      <dimension axis="row">
+        <category text="MentalHealth">
+          <category text="Between Groups">
+            <cell number="11.20"/>
+            <cell number="2"/>
+            <cell number="14.93"/>
+            <cell number="0.0002"/>
+          </category>
+          <category text="Within Groups">
+            <cell number="69.38"/>
+            <cell number="185"/>
+            <cell text=""/>
+            <cell text=""/>
+          </category>
+          <category text="Total">
+            <cell number="80.58"/>
+            <cell number="187"/>
+            <cell text=""/>
+            <cell text=""/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="UNIANOVA" dependentVar="PostScore" groupVar="Group">
+    <pivotTable subType="Descriptive Statistics">
+      <dimension axis="column">
+        <category text="N"/>
+        <category text="Mean"/>
+        <category text="Std. Deviation"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="实验班">
+          <cell number="94"/>
+          <cell number="76.40"/>
+          <cell number="6.50"/>
+        </category>
+        <category text="对照班">
+          <cell number="94"/>
+          <cell number="71.20"/>
+          <cell number="6.80"/>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="Tests of Between-Subjects Effects" dependentVar="PostScore">
+      <dimension axis="column">
+        <category text="df"/>
+        <category text="F"/>
+        <category text="Sig."/>
+        <category text="Partial Eta Squared"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="PreScore">
+          <cell number="1"/>
+          <cell number="42.10"/>
+          <cell number="0.0001"/>
+          <cell number="0.185"/>
+        </category>
+        <category text="Group">
+          <cell number="1"/>
+          <cell number="24.65"/>
+          <cell number="0.0001"/>
+          <cell number="0.118"/>
+        </category>
+        <category text="Error">
+          <cell number="185"/>
+          <cell text=""/>
+          <cell text=""/>
+          <cell text=""/>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Correlations">
+    <pivotTable subType="Descriptive Statistics">
+      <dimension axis="column">
+        <category text="Mean"/>
+        <category text="Std. Deviation"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="Motivation">
+          <cell number="3.62"/>
+          <cell number="0.74"/>
+        </category>
+        <category text="SelfEfficacy">
+          <cell number="3.78"/>
+          <cell number="0.69"/>
+        </category>
+        <category text="MentalHealth">
+          <cell number="3.85"/>
+          <cell number="0.66"/>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="Correlations">
+      <dimension axis="column">
+        <category text="Motivation"/>
+        <category text="SelfEfficacy"/>
+        <category text="MentalHealth"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="Motivation">
+          <category text="Pearson Correlation">
+            <cell number="1"/>
+            <cell number="0.542"/>
+            <cell number="0.486"/>
+          </category>
+          <category text="Sig. (2-tailed)">
+            <cell text=""/>
+            <cell number="0.0001"/>
+            <cell number="0.0001"/>
+          </category>
+          <category text="N">
+            <cell number="188"/>
+            <cell number="188"/>
+            <cell number="188"/>
+          </category>
+        </category>
+        <category text="SelfEfficacy">
+          <category text="Pearson Correlation">
+            <cell number="0.542"/>
+            <cell number="1"/>
+            <cell number="0.615"/>
+          </category>
+          <category text="Sig. (2-tailed)">
+            <cell number="0.0001"/>
+            <cell text=""/>
+            <cell number="0.0001"/>
+          </category>
+          <category text="N">
+            <cell number="188"/>
+            <cell number="188"/>
+            <cell number="188"/>
+          </category>
+        </category>
+        <category text="MentalHealth">
+          <category text="Pearson Correlation">
+            <cell number="0.486"/>
+            <cell number="0.615"/>
+            <cell number="1"/>
+          </category>
+          <category text="Sig. (2-tailed)">
+            <cell number="0.0001"/>
+            <cell number="0.0001"/>
+            <cell text=""/>
+          </category>
+          <category text="N">
+            <cell number="188"/>
+            <cell number="188"/>
+            <cell number="188"/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Regression" dependentVar="MentalHealth">
+    <pivotTable subType="Model Summary" dependentVar="MentalHealth">
+      <dimension axis="column">
+        <category text="R"/>
+        <category text="R Square"/>
+        <category text="Adjusted R Square"/>
+        <category text="R Square Change"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="1">
+          <cell number="0.486"/>
+          <cell number="0.236"/>
+          <cell number="0.232"/>
+          <cell number="0.236"/>
+        </category>
+        <category text="2">
+          <cell number="0.642"/>
+          <cell number="0.412"/>
+          <cell number="0.406"/>
+          <cell number="0.176"/>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="ANOVA">
+      <dimension axis="column">
+        <category text="F"/>
+        <category text="Sig."/>
+      </dimension>
+      <dimension axis="row">
+        <category text="1">
+          <category text="Regression">
+            <cell number="57.45"/>
+            <cell number="0.0001"/>
+          </category>
+        </category>
+        <category text="2">
+          <category text="Regression">
+            <cell number="64.82"/>
+            <cell number="0.0001"/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="Coefficients">
+      <dimension axis="column">
+        <category text="B"/>
+        <category text="Std. Error"/>
+        <category text="Beta"/>
+        <category text="t"/>
+        <category text="Sig."/>
+        <category text="Tolerance"/>
+        <category text="VIF"/>
+      </dimension>
+      <dimension axis="row">
+        <category text="1">
+          <category text="Motivation">
+            <cell number="0.433"/>
+            <cell number="0.057"/>
+            <cell number="0.486"/>
+            <cell number="7.580"/>
+            <cell number="0.0001"/>
+            <cell number="1.000"/>
+            <cell number="1.000"/>
+          </category>
+        </category>
+        <category text="2">
+          <category text="Motivation">
+            <cell number="0.194"/>
+            <cell number="0.060"/>
+            <cell number="0.218"/>
+            <cell number="3.240"/>
+            <cell number="0.0014"/>
+            <cell number="0.706"/>
+            <cell number="1.416"/>
+          </category>
+          <category text="SelfEfficacy">
+            <cell number="0.475"/>
+            <cell number="0.064"/>
+            <cell number="0.497"/>
+            <cell number="7.440"/>
+            <cell number="0.0001"/>
+            <cell number="0.706"/>
+            <cell number="1.416"/>
+          </category>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+</outputTree>

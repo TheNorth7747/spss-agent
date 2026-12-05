@@ -1,0 +1,48 @@
+Run MATRIX procedure:
+
+***************** PROCESS Procedure for SPSS Version 4.2 *****************
+
+Model  : 4
+    Y  : MentalHealth
+    X  : Motivation
+    M  : SelfEfficacy
+
+Sample
+Size:  188
+
+**************************************************************************
+OUTCOME VARIABLE:
+ SelfEfficacy
+
+Model
+              coeff         se          t          p       LLCI       ULCI
+constant     1.6500      .1900     8.6842      .0000     1.2752     2.0248
+Motivation    .5800      .0520    11.1538      .0000      .4774      .6826
+
+**************************************************************************
+OUTCOME VARIABLE:
+ MentalHealth
+
+Model
+              coeff         se          t          p       LLCI       ULCI
+constant     1.1200      .2200     5.0909      .0000      .6860     1.5540
+Motivation    .0650      .0640     1.0156      .3111     -.0613      .1913
+SelfEfficacy  .6400      .0680     9.4118      .0000      .5058      .7742
+
+****************** DIRECT AND INDIRECT EFFECTS OF X ON Y *****************
+
+Total effect of X on Y
+     Effect         se          t          p       LLCI       ULCI
+      .4362      .0580     7.5207      .0000      .3218      .5506
+
+Direct effect of X on Y
+     Effect         se          t          p       LLCI       ULCI
+      .0650      .0640     1.0156      .3111     -.0613      .1913
+
+Indirect effect(s) of X on Y:
+              Effect     BootSE   BootLLCI   BootULCI
+SelfEfficacy   .3712      .0495      .2760      .4712
+
+*********************** ANALYSIS NOTES AND ERRORS ************************
+Number of bootstrap samples for percentile bootstrap confidence intervals:
+5000

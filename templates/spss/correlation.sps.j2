@@ -1,0 +1,15 @@
+* ------------------------------------------------------------------------------.
+* 分析模块 3：相关分析 ({{ method }}).
+* ------------------------------------------------------------------------------.
+{% if method == 'pearson' %}
+CORRELATIONS
+  /VARIABLES={{ variables | join(' ') }}
+  /PRINT={{ 'TWOTAIL' if two_tailed else 'ONETAIL' }} NOSIG
+  /STATISTICS DESCRIPTIVES
+  /MISSING=PAIRWISE.
+{% else %}
+NONPAR CORR
+  /VARIABLES={{ variables | join(' ') }}
+  /PRINT=SPEARMAN {{ 'TWOTAIL' if two_tailed else 'ONETAIL' }} NOSIG
+  /MISSING=PAIRWISE.
+{% endif %}

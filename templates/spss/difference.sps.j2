@@ -1,0 +1,30 @@
+* ------------------------------------------------------------------------------.
+* 分析模块 2：差异检验 ({{ test_type }}).
+* ------------------------------------------------------------------------------.
+{% if test_type == 'independent_t' %}
+T-TEST GROUPS={{ group_var }}({{ group_values[0] }} {{ group_values[1] }})
+  /MISSING=ANALYSIS
+  /VARIABLES={{ dependent_vars | join(' ') }}
+  /CRITERIA=CI(.95).
+{% elif test_type == 'paired_t' %}
+T-TEST PAIRS={{ paired_left | join(' ') }} WITH {{ paired_right | join(' ') }} (PAIRED)
+  /CRITERIA=CI(.95)
+  /MISSING=ANALYSIS.
+{% elif test_type == 'oneway_anova' %}
+ONEWAY {{ dependent_vars | join(' ') }} BY {{ group_var }}
+  /STATISTICS DESCRIPTIVES HOMOGENEITY
+{% if posthoc != 'NONE' %}
+  /POSTHOC={{ posthoc }} ALPHA(0.05)
+{% endif %}
+  /MISSING ANALYSIS.
+{% elif test_type == 'ancova' %}
+{% for dep in dependent_vars %}
+UNIANOVA {{ dep }} BY {{ group_var }} WITH {{ covariates | join(' ') }}
+  /METHOD=SSTYPE(3)
+  /INTERCEPT=INCLUDE
+  /EMMEANS=TABLES({{ group_var }}) WITH({{ covariates | join('=MEAN ') }}=MEAN) COMPARE ADJ(BONFERRONI)
+  /PRINT=ETASQ DESCRIPTIVE HOMOGENEITY
+  /CRITERIA=ALPHA(.05)
+  /DESIGN={{ covariates | join(' ') }} {{ group_var }}.
+{% endfor %}
+{% endif %}

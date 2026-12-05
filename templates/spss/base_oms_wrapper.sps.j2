@@ -1,0 +1,76 @@
+* Encoding: UTF-8.
+* ==============================================================================.
+* spss-agent 自动生成的标准 SPSS 分析语法（计算确定性，完全可复现）.
+* ==============================================================================.
+SET UNICODE=ON.
+
+{% if data_file %}
+{% if data_file_type == 'sav' %}
+GET FILE='{{ data_file | spss_escape }}'.
+{% elif data_file_type == 'xlsx' %}
+GET DATA
+  /TYPE=XLSX
+  /FILE='{{ data_file | spss_escape }}'
+  /SHEET=index 1
+  /READNAMES=ON.
+{% elif data_file_type == 'csv' %}
+GET DATA
+  /TYPE=TXT
+  /FILE='{{ data_file | spss_escape }}'
+  /DELIMITERS=","
+  /QUALIFIER='"'
+  /ARRANGEMENT=DELIMITED
+  /FIRSTCASE=2
+  /VARIABLES=ALL.
+{% endif %}
+DATASET NAME DataSet1 WINDOW=FRONT.
+{% endif %}
+
+{% if process_macro_path and mediation_blocks %}
+* 加载 Hayes PROCESS 宏文件.
+INSERT FILE='{{ process_macro_path | spss_escape }}'.
+{% endif %}
+
+* ------------------------------------------------------------------------------.
+* 轨道 1：OMS 拦截原生统计透视表 -> XML.
+* ------------------------------------------------------------------------------.
+OMS
+  /SELECT TABLES
+  /DESTINATION FORMAT=OXML OUTFILE='{{ output_xml_path | spss_escape }}'
+  /TAG='spss_agent_tables'.
+
+{% if cleaning_block %}
+{{ cleaning_block }}
+{% endif %}
+
+{% if save_cleaned_data_path %}
+* 保存清洗与维度合成后的 SPSS 数据集.
+SAVE OUTFILE='{{ save_cleaned_data_path | spss_escape }}'.
+{% endif %}
+
+{% if descriptives_block %}
+{{ descriptives_block }}
+{% endif %}
+
+{% for block in difference_blocks %}
+{{ block }}
+{% endfor %}
+
+{% for block in correlation_blocks %}
+{{ block }}
+{% endfor %}
+
+{% for block in regression_blocks %}
+{{ block }}
+{% endfor %}
+
+{% for block in mediation_blocks %}
+{{ block }}
+{% endfor %}
+
+OMSEND TAG=['spss_agent_tables'].
+
+{% if spv_output_path %}
+* 保留原生 .spv 输出证据文件.
+OUTPUT SAVE OUTFILE='{{ spv_output_path | spss_escape }}'.
+{% endif %}

@@ -1,0 +1,60 @@
+Run MATRIX procedure:
+
+***************** PROCESS Procedure for SPSS Version 4.2 *****************
+
+          Written by Andrew F. Hayes, Ph.D.       www.afhayes.com
+    Documentation available in Hayes (2022). www.guilford.com/p/hayes3
+
+**************************************************************************
+Model  : 4
+    Y  : MentalHealth
+    X  : Motivation
+    M  : SelfEfficacy
+
+Sample
+Size:  188
+
+**************************************************************************
+OUTCOME VARIABLE:
+ SelfEfficacy
+
+Model Summary
+          R       R-sq        MSE          F        df1        df2          p
+      .1120      .0125      .4800     2.3540     1.0000   186.0000      .1266
+
+Model
+              coeff         se          t          p       LLCI       ULCI
+constant     3.4100      .2100    16.2381      .0000     2.9957     3.8243
+Motivation    .1050      .0684     1.5343      .1266     -.0299      .2399
+
+**************************************************************************
+OUTCOME VARIABLE:
+ MentalHealth
+
+Model Summary
+          R       R-sq        MSE          F        df1        df2          p
+      .3410      .1163      .3900    12.1700     2.0000   185.0000      .0000
+
+Model
+              coeff         se          t          p       LLCI       ULCI
+constant     2.4500      .2600     9.4231      .0000     1.9370     2.9630
+Motivation    .3200      .0650     4.9231      .0000      .1918      .4482
+SelfEfficacy  .0820      .0710     1.1549      .2496     -.0581      .2221
+
+****************** DIRECT AND INDIRECT EFFECTS OF X ON Y *****************
+
+Total effect of X on Y
+     Effect         se          t          p       LLCI       ULCI
+      .3286      .0648     5.0710      .0000      .2008      .4564
+
+Direct effect of X on Y
+     Effect         se          t          p       LLCI       ULCI
+      .3200      .0650     4.9231      .0000      .1918      .4482
+
+Indirect effect(s) of X on Y:
+              Effect     BootSE   BootLLCI   BootULCI
+SelfEfficacy   .0086      .0112     -.0110      .0345
+
+*********************** ANALYSIS NOTES AND ERRORS ************************
+Number of bootstrap samples for percentile bootstrap confidence intervals:
+5000

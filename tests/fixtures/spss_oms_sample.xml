@@ -1,0 +1,439 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<outputTree xmlns="http://xml.spss.com/spss/oms" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <command command="Frequencies" text="Frequencies">
+    <pivotTable subType="Frequencies" text="group">
+      <dimension axis="row" text="Valid">
+        <group text="Valid">
+          <category text="实验班">
+            <dimension axis="column" text="Statistics">
+              <category text="Frequency"><cell number="96" text="96"/></category>
+              <category text="Percent"><cell number="50.5" text="50.5"/></category>
+              <category text="Valid Percent"><cell number="50.5" text="50.5"/></category>
+            </dimension>
+          </category>
+          <category text="对照班">
+            <dimension axis="column" text="Statistics">
+              <category text="Frequency"><cell number="94" text="94"/></category>
+              <category text="Percent"><cell number="49.5" text="49.5"/></category>
+              <category text="Valid Percent"><cell number="49.5" text="49.5"/></category>
+            </dimension>
+          </category>
+          <category text="Total">
+            <dimension axis="column" text="Statistics">
+              <category text="Frequency"><cell number="190" text="190"/></category>
+              <category text="Percent"><cell number="100.0" text="100.0"/></category>
+              <category text="Valid Percent"><cell number="100.0" text="100.0"/></category>
+            </dimension>
+          </category>
+        </group>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Descriptives" text="Descriptives">
+    <pivotTable subType="Descriptive Statistics" text="Descriptive Statistics">
+      <dimension axis="row" text="Variables">
+        <category text="motivation">
+          <dimension axis="column" text="Statistics">
+            <category text="N"><cell number="190" text="190"/></category>
+            <category text="Minimum"><cell number="1.60" text="1.60"/></category>
+            <category text="Maximum"><cell number="5.00" text="5.00"/></category>
+            <category text="Mean"><cell number="3.78" text="3.78"/></category>
+            <category text="Std. Deviation"><cell number="0.64" text="0.64"/></category>
+          </dimension>
+        </category>
+        <category text="mental_health">
+          <dimension axis="column" text="Statistics">
+            <category text="N"><cell number="190" text="190"/></category>
+            <category text="Minimum"><cell number="1.75" text="1.75"/></category>
+            <category text="Maximum"><cell number="5.00" text="5.00"/></category>
+            <category text="Mean"><cell number="3.62" text="3.62"/></category>
+            <category text="Std. Deviation"><cell number="0.58" text="0.58"/></category>
+          </dimension>
+        </category>
+        <category text="post_score">
+          <dimension axis="column" text="Statistics">
+            <category text="N"><cell number="190" text="190"/></category>
+            <category text="Minimum"><cell number="52.00" text="52.00"/></category>
+            <category text="Maximum"><cell number="98.00" text="98.00"/></category>
+            <category text="Mean"><cell number="81.45" text="81.45"/></category>
+            <category text="Std. Deviation"><cell number="8.92" text="8.92"/></category>
+          </dimension>
+        </category>
+        <category text="Valid N (listwise)">
+          <dimension axis="column" text="Statistics">
+            <category text="N"><cell number="190" text="190"/></category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="T-Test" text="T-Test">
+    <pivotTable subType="Group Statistics" text="Group Statistics">
+      <dimension axis="row" text="Variables">
+        <category text="post_score">
+          <dimension axis="row" text="group">
+            <category text="实验班">
+              <dimension axis="column" text="Statistics">
+                <category text="N"><cell number="96" text="96"/></category>
+                <category text="Mean"><cell number="84.82" text="84.82"/></category>
+                <category text="Std. Deviation"><cell number="7.85" text="7.85"/></category>
+              </dimension>
+            </category>
+            <category text="对照班">
+              <dimension axis="column" text="Statistics">
+                <category text="N"><cell number="94" text="94"/></category>
+                <category text="Mean"><cell number="78.01" text="78.01"/></category>
+                <category text="Std. Deviation"><cell number="8.62" text="8.62"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="Independent Samples Test" text="Independent Samples Test">
+      <dimension axis="row" text="Variables">
+        <category text="post_score">
+          <dimension axis="row" text="Assumptions">
+            <category text="Equal variances assumed">
+              <dimension axis="column" text="Test">
+                <group text="Levene's Test for Equality of Variances">
+                  <category text="F"><cell number="0.842" text="0.842"/></category>
+                  <category text="Sig."><cell number="0.360" text=".360"/></category>
+                </group>
+                <group text="t-test for Equality of Means">
+                  <category text="t"><cell number="5.694" text="5.694"/></category>
+                  <category text="df"><cell number="188" text="188"/></category>
+                  <category text="Sig. (2-tailed)"><cell number="0.0001" text=".000"/></category>
+                  <category text="Mean Difference"><cell number="6.810" text="6.810"/></category>
+                </group>
+              </dimension>
+            </category>
+            <category text="Equal variances not assumed">
+              <dimension axis="column" text="Test">
+                <group text="t-test for Equality of Means">
+                  <category text="t"><cell number="5.688" text="5.688"/></category>
+                  <category text="df"><cell number="185.6" text="185.6"/></category>
+                  <category text="Sig. (2-tailed)"><cell number="0.0001" text=".000"/></category>
+                  <category text="Mean Difference"><cell number="6.810" text="6.810"/></category>
+                </group>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Oneway" text="Oneway">
+    <pivotTable subType="Descriptives" text="Descriptives">
+      <dimension axis="row" text="Variables">
+        <category text="motivation">
+          <dimension axis="row" text="grade">
+            <category text="高一">
+              <dimension axis="column" text="Statistics">
+                <category text="N"><cell number="64" text="64"/></category>
+                <category text="Mean"><cell number="3.55" text="3.55"/></category>
+                <category text="Std. Deviation"><cell number="0.61" text="0.61"/></category>
+              </dimension>
+            </category>
+            <category text="高二">
+              <dimension axis="column" text="Statistics">
+                <category text="N"><cell number="63" text="63"/></category>
+                <category text="Mean"><cell number="3.81" text="3.81"/></category>
+                <category text="Std. Deviation"><cell number="0.62" text="0.62"/></category>
+              </dimension>
+            </category>
+            <category text="高三">
+              <dimension axis="column" text="Statistics">
+                <category text="N"><cell number="63" text="63"/></category>
+                <category text="Mean"><cell number="3.99" text="3.99"/></category>
+                <category text="Std. Deviation"><cell number="0.63" text="0.63"/></category>
+              </dimension>
+            </category>
+            <category text="Total">
+              <dimension axis="column" text="Statistics">
+                <category text="N"><cell number="190" text="190"/></category>
+                <category text="Mean"><cell number="3.78" text="3.78"/></category>
+                <category text="Std. Deviation"><cell number="0.64" text="0.64"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="ANOVA" text="ANOVA">
+      <dimension axis="row" text="Variables">
+        <category text="motivation">
+          <dimension axis="row" text="Source">
+            <category text="Between Groups">
+              <dimension axis="column" text="Statistics">
+                <category text="Sum of Squares"><cell number="6.210" text="6.210"/></category>
+                <category text="df"><cell number="2" text="2"/></category>
+                <category text="Mean Square"><cell number="3.105" text="3.105"/></category>
+                <category text="F"><cell number="8.124" text="8.124"/></category>
+                <category text="Sig."><cell number="0.0004" text=".000"/></category>
+              </dimension>
+            </category>
+            <category text="Within Groups">
+              <dimension axis="column" text="Statistics">
+                <category text="Sum of Squares"><cell number="71.471" text="71.471"/></category>
+                <category text="df"><cell number="187" text="187"/></category>
+                <category text="Mean Square"><cell number="0.382" text="0.382"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="UNIANOVA" text="UNIANOVA">
+    <pivotTable subType="Tests of Between-Subjects Effects" text="Tests of Between-Subjects Effects" dependentVar="post_score">
+      <dimension axis="row" text="Source">
+        <category text="Corrected Model">
+          <dimension axis="column" text="Statistics">
+            <category text="df"><cell number="2" text="2"/></category>
+            <category text="F"><cell number="68.500" text="68.500"/></category>
+            <category text="Sig."><cell number="0.0001" text=".000"/></category>
+            <category text="Partial Eta Squared"><cell number="0.423" text=".423"/></category>
+          </dimension>
+        </category>
+        <category text="group">
+          <dimension axis="column" text="Statistics">
+            <category text="df"><cell number="1" text="1"/></category>
+            <category text="F"><cell number="34.280" text="34.280"/></category>
+            <category text="Sig."><cell number="0.0001" text=".000"/></category>
+            <category text="Partial Eta Squared"><cell number="0.155" text=".155"/></category>
+          </dimension>
+        </category>
+        <category text="Error">
+          <dimension axis="column" text="Statistics">
+            <category text="df"><cell number="187" text="187"/></category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Correlations" text="Correlations">
+    <pivotTable subType="Correlations" text="Correlations">
+      <dimension axis="row" text="Variables">
+        <category text="motivation">
+          <dimension axis="row" text="Statistics">
+            <category text="Pearson Correlation">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="1.000" text="1"/></category>
+                <category text="mental_health"><cell number="0.524" text=".524**"/></category>
+                <category text="post_score"><cell number="0.612" text=".612**"/></category>
+              </dimension>
+            </category>
+            <category text="Sig. (2-tailed)">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell text=""/></category>
+                <category text="mental_health"><cell number="0.0001" text=".000"/></category>
+                <category text="post_score"><cell number="0.0001" text=".000"/></category>
+              </dimension>
+            </category>
+            <category text="N">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="190" text="190"/></category>
+                <category text="mental_health"><cell number="190" text="190"/></category>
+                <category text="post_score"><cell number="190" text="190"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+        <category text="mental_health">
+          <dimension axis="row" text="Statistics">
+            <category text="Pearson Correlation">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="0.524" text=".524**"/></category>
+                <category text="mental_health"><cell number="1.000" text="1"/></category>
+                <category text="post_score"><cell number="0.438" text=".438**"/></category>
+              </dimension>
+            </category>
+            <category text="Sig. (2-tailed)">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="0.0001" text=".000"/></category>
+                <category text="mental_health"><cell text=""/></category>
+                <category text="post_score"><cell number="0.0002" text=".000"/></category>
+              </dimension>
+            </category>
+            <category text="N">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="190" text="190"/></category>
+                <category text="mental_health"><cell number="190" text="190"/></category>
+                <category text="post_score"><cell number="190" text="190"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+        <category text="post_score">
+          <dimension axis="row" text="Statistics">
+            <category text="Pearson Correlation">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="0.612" text=".612**"/></category>
+                <category text="mental_health"><cell number="0.438" text=".438**"/></category>
+                <category text="post_score"><cell number="1.000" text="1"/></category>
+              </dimension>
+            </category>
+            <category text="Sig. (2-tailed)">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="0.0001" text=".000"/></category>
+                <category text="mental_health"><cell number="0.0002" text=".000"/></category>
+                <category text="post_score"><cell text=""/></category>
+              </dimension>
+            </category>
+            <category text="N">
+              <dimension axis="column" text="Variables">
+                <category text="motivation"><cell number="190" text="190"/></category>
+                <category text="mental_health"><cell number="190" text="190"/></category>
+                <category text="post_score"><cell number="190" text="190"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+
+  <command command="Regression" text="Regression">
+    <pivotTable subType="Model Summary" text="Model Summary" dependentVar="post_score">
+      <dimension axis="row" text="Model">
+        <category text="1">
+          <dimension axis="column" text="Statistics">
+            <category text="R"><cell number="0.540" text=".540"/></category>
+            <category text="R Square"><cell number="0.292" text=".292"/></category>
+            <category text="Adjusted R Square"><cell number="0.288" text=".288"/></category>
+            <category text="R Square Change"><cell number="0.292" text=".292"/></category>
+          </dimension>
+        </category>
+        <category text="2">
+          <dimension axis="column" text="Statistics">
+            <category text="R"><cell number="0.728" text=".728"/></category>
+            <category text="R Square"><cell number="0.530" text=".530"/></category>
+            <category text="Adjusted R Square"><cell number="0.522" text=".522"/></category>
+            <category text="R Square Change"><cell number="0.238" text=".238"/></category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="ANOVA" text="ANOVA" dependentVar="post_score">
+      <dimension axis="row" text="Model">
+        <category text="1">
+          <dimension axis="row" text="Source">
+            <category text="Regression">
+              <dimension axis="column" text="Statistics">
+                <category text="F"><cell number="77.420" text="77.420"/></category>
+                <category text="Sig."><cell number="0.0001" text=".000"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+        <category text="2">
+          <dimension axis="row" text="Source">
+            <category text="Regression">
+              <dimension axis="column" text="Statistics">
+                <category text="F"><cell number="69.915" text="69.915"/></category>
+                <category text="Sig."><cell number="0.0001" text=".000"/></category>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+    <pivotTable subType="Coefficients" text="Coefficients" dependentVar="post_score">
+      <footnote text="a. Dependent Variable: post_score"/>
+      <dimension axis="row" text="Model">
+        <category text="1">
+          <dimension axis="row" text="Predictors">
+            <category text="(Constant)">
+              <dimension axis="column" text="Statistics">
+                <group text="Unstandardized Coefficients">
+                  <category text="B"><cell number="32.150" text="32.150"/></category>
+                  <category text="Std. Error"><cell number="5.612" text="5.612"/></category>
+                </group>
+                <category text="t"><cell number="5.729" text="5.729"/></category>
+                <category text="Sig."><cell number="0.0001" text=".000"/></category>
+              </dimension>
+            </category>
+            <category text="pre_score">
+              <dimension axis="column" text="Statistics">
+                <group text="Unstandardized Coefficients">
+                  <category text="B"><cell number="0.654" text=".654"/></category>
+                  <category text="Std. Error"><cell number="0.074" text=".074"/></category>
+                </group>
+                <group text="Standardized Coefficients">
+                  <category text="Beta"><cell number="0.540" text=".540"/></category>
+                </group>
+                <category text="t"><cell number="8.799" text="8.799"/></category>
+                <category text="Sig."><cell number="0.0001" text=".000"/></category>
+                <group text="Collinearity Statistics">
+                  <category text="Tolerance"><cell number="1.000" text="1.000"/></category>
+                  <category text="VIF"><cell number="1.000" text="1.000"/></category>
+                </group>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+        <category text="2">
+          <dimension axis="row" text="Predictors">
+            <category text="pre_score">
+              <dimension axis="column" text="Statistics">
+                <group text="Unstandardized Coefficients">
+                  <category text="B"><cell number="0.482" text=".482"/></category>
+                  <category text="Std. Error"><cell number="0.065" text=".065"/></category>
+                </group>
+                <group text="Standardized Coefficients">
+                  <category text="Beta"><cell number="0.398" text=".398"/></category>
+                </group>
+                <category text="t"><cell number="7.415" text="7.415"/></category>
+                <category text="Sig."><cell number="0.0001" text=".000"/></category>
+                <group text="Collinearity Statistics">
+                  <category text="Tolerance"><cell number="0.885" text=".885"/></category>
+                  <category text="VIF"><cell number="1.130" text="1.130"/></category>
+                </group>
+              </dimension>
+            </category>
+            <category text="motivation">
+              <dimension axis="column" text="Statistics">
+                <group text="Unstandardized Coefficients">
+                  <category text="B"><cell number="5.420" text="5.420"/></category>
+                  <category text="Std. Error"><cell number="0.815" text=".815"/></category>
+                </group>
+                <group text="Standardized Coefficients">
+                  <category text="Beta"><cell number="0.389" text=".389"/></category>
+                </group>
+                <category text="t"><cell number="6.650" text="6.650"/></category>
+                <category text="Sig."><cell number="0.0001" text=".000"/></category>
+                <group text="Collinearity Statistics">
+                  <category text="Tolerance"><cell number="0.712" text=".712"/></category>
+                  <category text="VIF"><cell number="1.404" text="1.404"/></category>
+                </group>
+              </dimension>
+            </category>
+            <category text="mental_health">
+              <dimension axis="column" text="Statistics">
+                <group text="Unstandardized Coefficients">
+                  <category text="B"><cell number="2.615" text="2.615"/></category>
+                  <category text="Std. Error"><cell number="0.892" text=".892"/></category>
+                </group>
+                <group text="Standardized Coefficients">
+                  <category text="Beta"><cell number="0.170" text=".170"/></category>
+                </group>
+                <category text="t"><cell number="2.932" text="2.932"/></category>
+                <category text="Sig."><cell number="0.0038" text=".004"/></category>
+                <group text="Collinearity Statistics">
+                  <category text="Tolerance"><cell number="0.721" text=".721"/></category>
+                  <category text="VIF"><cell number="1.387" text="1.387"/></category>
+                </group>
+              </dimension>
+            </category>
+          </dimension>
+        </category>
+      </dimension>
+    </pivotTable>
+  </command>
+</outputTree>
