@@ -17,7 +17,7 @@ from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Pt
+from docx.shared import Inches, Pt
 from docx.table import Table, _Cell
 
 from src.schemas.results import (
@@ -443,8 +443,9 @@ def export_analysis_report_docx(
     title: str = "教育心理学实证统计分析结果报告（标准三线表）",
     var_labels: Optional[dict[str, str]] = None,
     narrative_text: Optional[str] = None,
+    chart_images: Optional[list[tuple[str, Path]]] = None,
 ) -> Path:
-    """将 ParsedAnalysisBundle 导出为包含全部标准三线表的 Word (.docx) 文档。"""
+    """将 ParsedAnalysisBundle 导出为包含标准三线表与论文图表的 Word (.docx) 文档。"""
     doc = Document()
     h = doc.add_heading(title, level=1)
     for run in h.runs:
@@ -462,6 +463,28 @@ def export_analysis_report_docx(
         table_idx = _add_regression_tables(doc, bundle.regressions, var_labels, table_idx)
     if bundle.mediations:
         table_idx = _add_mediation_tables(doc, bundle.mediations, var_labels, table_idx)
+
+    valid_charts = [(cap, Path(p)) for cap, p in (chart_images or []) if Path(p).exists()]
+    if valid_charts:
+        ch_heading = doc.add_heading("统计分析图表", level=2)
+        for run in ch_heading.runs:
+            run.font.name = "Times New Roman"
+            run._element.rPr.rFonts.set(qn("w:eastAsia"), "黑体")
+        for fig_idx, (caption, img_path) in enumerate(valid_charts, 1):
+            p_img = doc.add_paragraph()
+            p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_img.paragraph_format.space_before = Pt(6)
+            p_img.paragraph_format.space_after = Pt(4)
+            p_img.add_run().add_picture(str(img_path), width=Inches(5.6))
+
+            p_cap = doc.add_paragraph()
+            p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            p_cap.paragraph_format.space_before = Pt(0)
+            p_cap.paragraph_format.space_after = Pt(12)
+            cap_run = p_cap.add_run(f"图 {fig_idx}  {caption}")
+            cap_run.font.name = "Times New Roman"
+            cap_run._element.rPr.rFonts.set(qn("w:eastAsia"), "宋体")
+            cap_run.font.size = Pt(10.5)
 
     if narrative_text:
         doc.add_heading("研究结果学术解读", level=2)

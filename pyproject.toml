@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "spss-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "教育心理学 SPSS 问卷数据分析 AI 辅助工作流工具（计算确定性，语义智能化）"
 readme = "README.md"
 requires-python = ">=3.11"

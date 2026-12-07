@@ -1,8 +1,17 @@
 import React, { useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FolderOpen, Package, Play, RefreshCw, Sparkles, Upload } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderOpen, Package, Play, RefreshCw, Settings2, Sparkles, Upload } from "lucide-react";
 import { apiClient } from "../api/client";
 import { openPathInSystem } from "../api/tauriBridge";
 import type { AppSettings, SessionStateSnapshot } from "../api/types";
+import { GlassActionButton, GlassButton } from "@/components/liquid-glass";
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
 
 interface Props {
   state: SessionStateSnapshot;
@@ -24,6 +33,7 @@ export const Step4Execute: React.FC<Props> = ({
   const [xmlFile, setXmlFile] = useState<File | null>(null);
   const [txtFile, setTxtFile] = useState<File | null>(null);
   const [showDebugSample, setShowDebugSample] = useState(false);
+  const [sampleConfirmOpen, setSampleConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleRunAuto = async () => {
@@ -31,9 +41,16 @@ export const Step4Execute: React.FC<Props> = ({
     try {
       const next = await apiClient.runSpssAuto();
       onStateChange(next);
-      notify(next.spss_run_result?.message || "SPSS 执行完成", !next.spss_run_result?.success);
+      const ok = Boolean(next.spss_run_result?.success);
+      notify(next.spss_run_result?.message || "SPSS 执行完成", !ok);
+      if (!ok) {
+        throw new Error(next.spss_run_result?.message || "SPSS 执行失败");
+      }
     } catch (e: unknown) {
-      notify(e instanceof Error ? e.message : "自动执行失败", true);
+      if (e instanceof Error) {
+        notify(e.message, true);
+      }
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -82,11 +99,7 @@ export const Step4Execute: React.FC<Props> = ({
     }
   };
 
-  const handleLoadSample = async () => {
-    if (state.dataset && !state.is_demo_mode) {
-      const ok = window.confirm("加载内置样例输出将覆盖当前真实数据集的分析结果，并切换为演示数据模式。确定继续吗？");
-      if (!ok) return;
-    }
+  const executeLoadSample = async () => {
     setBusy(true);
     try {
       const next = await apiClient.loadSampleOutputs();
@@ -99,126 +112,230 @@ export const Step4Execute: React.FC<Props> = ({
     }
   };
 
+  const handleLoadSample = () => {
+    if (state.dataset && !state.is_demo_mode) {
+      setSampleConfirmOpen(true);
+      return;
+    }
+    void executeLoadSample();
+  };
+
   const runRes = state.spss_run_result;
   const spssAvailable = Boolean(settings?.spss_available);
 
   return (
     <>
-      <div className={`banner ${spssAvailable ? "success" : "warning"}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span>
+      <div className={`lg-banner ${spssAvailable ? "success" : "warning"} flex flex-wrap items-center justify-between gap-3`}>
+        <span className="min-w-0 truncate">
           {spssAvailable
             ? `✅ 已连接本机 SPSS：${settings?.spss_executable_path}`
             : "⚠️ 未检测到本机 SPSS 主程序路径，请先点击右侧设置路径，或使用下方【模式 B】导出任务包手动运行"}
         </span>
-        <button className="btn" onClick={onOpenSettings}>⚙️ 设置 SPSS 路径</button>
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="shrink-0 bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+          icon={<Settings2 />}
+          iconPosition="start"
+          onClick={onOpenSettings}
+        >
+          设置 SPSS 路径
+        </GlassButton>
       </div>
 
-      <div className="grid-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* 模式 A */}
-        <div className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 12 }}>
+        <div className="lg-panel flex flex-col justify-between gap-4">
           <div>
-            <div className="card-title">模式 A：一键自动调用本机 SPSS 运行</div>
-            <div style={{ fontSize: 13, color: "var(--muted)" }}>
+            <div className="lg-panel-title">模式 A：一键自动调用本机 SPSS 运行</div>
+            <div className="text-[13px] text-[var(--muted-foreground)]">
               {spssAvailable
                 ? "后台静默调用本地 IBM SPSS Statistics 执行完整脚本，自动保存原生 .spv 证据并回读全部统计结果。"
                 : "未检测到本机 SPSS 可执行文件，当前模式不可用。请先点击上方【设置 SPSS 路径】或直接使用右侧模式 B。"}
             </div>
           </div>
-          <button className="btn btn-primary" onClick={handleRunAuto} disabled={busy || !spssAvailable}>
-            <Play size={14} /> {busy ? "执行中..." : "自动运行本机 SPSS"}
-          </button>
+          <GlassActionButton
+            aria-label="自动运行本机 SPSS"
+            size="sm"
+            material="tinted"
+            className="self-start bg-[#0a6cff] text-white"
+            icon={<Play className="size-3.5" />}
+            pendingLabel="SPSS 运行中"
+            successLabel="分析完成"
+            resetAfter={2400}
+            disabled={busy || !spssAvailable}
+            onAction={handleRunAuto}
+          >
+            自动运行本机 SPSS
+          </GlassActionButton>
         </div>
 
         {/* 模式 B：清晰三步流水线 */}
-        <div className="card" style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+        <div className="lg-panel flex flex-col justify-between gap-3">
           <div>
-            <div className="card-title">模式 B：半自动导出任务包（兼容所有 SPSS 版本）</div>
-            <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 10 }}>
+            <div className="lg-panel-title">模式 B：半自动导出任务包（兼容所有 SPSS 版本）</div>
+            <div className="mb-3 text-[12.5px] text-[var(--muted-foreground)]">
               请依次完成以下 3 步（在 SPSS 中打开 <code>analysis.sps</code> → 点击顶部菜单【运行 → 全部】）：
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <button className={`btn ${!runRes ? "btn-primary" : ""}`} onClick={handleExportBundle} disabled={busy}>
-                <Package size={14} /> 步骤 ①：打包导出运行文件（数据 + .sps 脚本）
-              </button>
-              <button
-                className={`btn ${runRes && !state.parsed_bundle ? "btn-primary" : ""}`}
+            <div className="flex flex-col gap-3">
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className={
+                  !runRes
+                    ? "w-full justify-start bg-[#0a6cff] text-white"
+                    : "w-full justify-start bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                }
+                icon={<Package />}
+                iconPosition="start"
+                disabled={busy}
+                onClick={handleExportBundle}
+              >
+                步骤 ①：打包导出运行文件（数据 + .sps 脚本）
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className={
+                  runRes && !state.parsed_bundle
+                    ? "w-full justify-start bg-[#0a6cff] text-white"
+                    : "w-full justify-start bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                }
+                icon={<FolderOpen />}
+                iconPosition="start"
                 disabled={!runRes?.run_dir}
                 onClick={() => runRes?.run_dir && openPathInSystem(runRes.run_dir).catch((e) => notify(e.message, true))}
               >
-                <FolderOpen size={14} /> 步骤 ②：打开任务文件夹（在 SPSS 中运行脚本）
-              </button>
-              <button
-                className={`btn ${runRes ? "btn-success" : ""}`}
+                步骤 ②：打开任务文件夹（在 SPSS 中运行脚本）
+              </GlassButton>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className={
+                  runRes
+                    ? "w-full justify-start bg-emerald-600 text-white"
+                    : "w-full justify-start bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                }
+                icon={<RefreshCw />}
+                iconPosition="start"
                 disabled={!runRes || busy}
                 onClick={handleCheckOutputs}
               >
-                <RefreshCw size={14} /> 步骤 ③：检测输出并自动解析结果
-              </button>
+                步骤 ③：检测输出并自动解析结果
+              </GlassButton>
             </div>
           </div>
         </div>
       </div>
 
       {/* 手动上传已有输出 */}
-      <div className="card">
-        <div className="card-title">手动导入已生成的 SPSS 输出文件</div>
-        <div className="grid-2" style={{ marginBottom: 12 }}>
+      <div className="lg-panel">
+        <div className="lg-panel-title">手动导入已生成的 SPSS 输出文件</div>
+        <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
             <label className="field-label">OMS XML 文件 (.xml)</label>
-            <input ref={xmlRef} type="file" accept=".xml" style={{ display: "none" }} onChange={(e) => setXmlFile(e.target.files?.[0] ?? null)} />
-            <button className="btn" onClick={() => xmlRef.current?.click()}>
-              <Upload size={14} /> {xmlFile ? xmlFile.name : "选择 OMS XML 文件"}
-            </button>
+            <input ref={xmlRef} type="file" accept=".xml" className="hidden" onChange={(e) => setXmlFile(e.target.files?.[0] ?? null)} />
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+              icon={<Upload />}
+              iconPosition="start"
+              onClick={() => xmlRef.current?.click()}
+            >
+              {xmlFile ? xmlFile.name : "选择 OMS XML 文件"}
+            </GlassButton>
           </div>
           <div>
             <label className="field-label">PROCESS 文本文件（可选 .txt）</label>
-            <input ref={txtRef} type="file" accept=".txt" style={{ display: "none" }} onChange={(e) => setTxtFile(e.target.files?.[0] ?? null)} />
-            <button className="btn" onClick={() => txtRef.current?.click()}>
-              <Upload size={14} /> {txtFile ? txtFile.name : "选择 PROCESS TXT 文件"}
-            </button>
+            <input ref={txtRef} type="file" accept=".txt" className="hidden" onChange={(e) => setTxtFile(e.target.files?.[0] ?? null)} />
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+              icon={<Upload />}
+              iconPosition="start"
+              onClick={() => txtRef.current?.click()}
+            >
+              {txtFile ? txtFile.name : "选择 PROCESS TXT 文件"}
+            </GlassButton>
           </div>
         </div>
-        <button className="btn" onClick={handleUploadOutputs} disabled={busy || !xmlFile}>
+        <GlassButton
+          size="sm"
+          material="tinted"
+          className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-950"
+          disabled={busy || !xmlFile}
+          onClick={handleUploadOutputs}
+        >
           解析所选输出文件
-        </button>
+        </GlassButton>
       </div>
 
-      {/* 离线调试 / 体验样例收口区（默认折叠，防止真假数据混淆） */}
-      <div className="card" style={{ padding: "10px 16px" }}>
+      {/* 离线调试 / 体验样例收口区 */}
+      <div className="lg-panel !py-3 !px-4">
         <button
-          className="btn btn-ghost"
-          style={{ padding: "2px 4px", fontSize: 12.5 }}
+          type="button"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-1 py-0.5 text-[12.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
           onClick={() => setShowDebugSample((s) => !s)}
         >
-          {showDebugSample ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+          {showDebugSample ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
           <span>离线调试 / 无 SPSS 时体验样例输出</span>
         </button>
         {(showDebugSample || state.is_demo_mode) && (
-          <div style={{ marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-            <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="text-[12.5px] text-[var(--muted-foreground)]">
               仅用于离线演示第 5 步三线表与路径图效果，请勿与您的真实调研数据混用。
             </span>
-            <button className="btn" onClick={handleLoadSample} disabled={busy}>
-              <Sparkles size={14} /> 加载内置样例 SPSS 输出
-            </button>
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+              icon={<Sparkles />}
+              iconPosition="start"
+              disabled={busy}
+              onClick={handleLoadSample}
+            >
+              加载内置样例 SPSS 输出
+            </GlassButton>
           </div>
         )}
       </div>
 
       {runRes && (
-        <div className="banner info">
+        <div className="lg-banner info">
           <div><strong>执行状态：</strong>{runRes.message}</div>
-          <div style={{ fontSize: 12, marginTop: 4 }}>归档目录：{runRes.run_dir}</div>
+          <div className="mt-1 text-[12px] opacity-85">归档目录：{runRes.run_dir}</div>
         </div>
       )}
 
       {state.parsed_bundle && (
-        <div className="banner success">
+        <div className="lg-banner success">
           ✅ 统计结果已解析就绪：差异检验 {state.parsed_bundle.differences.length} 项 | 相关矩阵{" "}
           {state.parsed_bundle.correlations.length} 项 | 回归模型 {state.parsed_bundle.regressions.length} 层 | 中介效应{" "}
           {state.parsed_bundle.mediations.length} 项。请点击右下角【下一步】预览并导出论文成果！
         </div>
       )}
+
+      <GlassDialog alert open={sampleConfirmOpen} onOpenChange={setSampleConfirmOpen}>
+        <GlassDialogContent>
+          <GlassDialogTitle>覆盖当前真实数据集结果？</GlassDialogTitle>
+          <GlassDialogDescription>
+            加载内置样例输出将覆盖当前真实数据集的分析结果，并切换为演示数据模式。确定继续吗？
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose variant="quiet">取消</GlassDialogClose>
+            <GlassDialogClose
+              variant="destructive"
+              onClick={() => {
+                void executeLoadSample();
+              }}
+            >
+              确认加载样例
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </>
   );
 };

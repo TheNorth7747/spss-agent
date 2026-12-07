@@ -129,6 +129,38 @@ export interface AnalysisPipelineConfig {
     run_process?: boolean;
     confidence_level?: number;
   }>;
+  include_spss_charts?: boolean;
+}
+
+export type ChartType =
+  | "grouped_bar"
+  | "bar"
+  | "error_bar"
+  | "line"
+  | "boxplot"
+  | "scatter"
+  | "corr_heatmap";
+
+export type ChartPalette = "academic_blue" | "grayscale" | "warm_academic" | "soft_morandi";
+export type ChartAggregation = "mean" | "sum" | "count" | "median";
+
+export interface ChartSpec {
+  id: string;
+  source: "auto" | "custom";
+  chart_type: ChartType;
+  title: string;
+  x_var?: string | null;
+  y_vars: string[];
+  hue_var?: string | null;
+  aggregation: ChartAggregation;
+  palette: ChartPalette;
+  show_values: boolean;
+  show_error_bars: boolean;
+  legend_position: "bottom" | "top_right" | "none";
+  x_label: string;
+  y_label: string;
+  included_in_export: boolean;
+  auto_bundle_ref?: string | null;
 }
 
 export interface MediationResult {
@@ -272,4 +304,5 @@ export interface SessionStateSnapshot {
   interpretation_unmatched: string[];
   last_export_dir: string | null;
   export_artifacts: Record<string, string>;
+  charts: ChartSpec[];
 }

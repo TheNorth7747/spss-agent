@@ -2,6 +2,7 @@ import { getBackendBaseUrl } from "./tauriBridge";
 import type {
   AnalysisPipelineConfig,
   AppSettings,
+  ChartSpec,
   CleaningRuleConfig,
   LLMProvidersPayload,
   ScaleDimensionConfig,
@@ -166,6 +167,26 @@ export const apiClient = {
     const base = await getBackendBaseUrl();
     return `${base}/api/step5/plot/${index}?t=${Date.now()}`;
   },
+  getChartImageUrl: async (chartId: string) => {
+    const base = await getBackendBaseUrl();
+    return `${base}/api/step5/charts/${encodeURIComponent(chartId)}/image?t=${Date.now()}`;
+  },
+  createCustomChart: (spec: Partial<ChartSpec> & { chart_type: ChartSpec["chart_type"] }) =>
+    requestJson<SessionStateSnapshot>("/api/step5/charts/custom", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(spec),
+    }),
+  updateChart: (chartId: string, patch: Partial<ChartSpec>) =>
+    requestJson<SessionStateSnapshot>(`/api/step5/charts/${encodeURIComponent(chartId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  deleteChart: (chartId: string) =>
+    requestJson<SessionStateSnapshot>(`/api/step5/charts/${encodeURIComponent(chartId)}`, {
+      method: "DELETE",
+    }),
   aiInterpret: () =>
     requestJson<SessionStateSnapshot>("/api/step5/ai-interpret", { method: "POST" }),
   exportAll: (target_dir?: string) =>

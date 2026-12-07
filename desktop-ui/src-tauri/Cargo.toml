@@ -1,6 +1,6 @@
 [package]
 name = "spss-agent-desktop"
-version = "0.2.0"
+version = "0.3.0"
 description = "spss-agent 教育心理学实证分析桌面端（Tauri v2 + React + Python）"
 authors = ["spss-agent"]
 edition = "2021"

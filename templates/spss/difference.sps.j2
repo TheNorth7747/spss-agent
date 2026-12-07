@@ -6,6 +6,11 @@ T-TEST GROUPS={{ group_var }}({{ group_values[0] }} {{ group_values[1] }})
   /MISSING=ANALYSIS
   /VARIABLES={{ dependent_vars | join(' ') }}
   /CRITERIA=CI(.95).
+{% if include_spss_charts and group_var %}
+{% for dep in dependent_vars %}
+GRAPH /BAR(SIMPLE)=MEAN({{ dep }}) BY {{ group_var }}.
+{% endfor %}
+{% endif %}
 {% elif test_type == 'paired_t' %}
 T-TEST PAIRS={{ paired_left | join(' ') }} WITH {{ paired_right | join(' ') }} (PAIRED)
   /CRITERIA=CI(.95)
@@ -16,7 +21,15 @@ ONEWAY {{ dependent_vars | join(' ') }} BY {{ group_var }}
 {% if posthoc != 'NONE' %}
   /POSTHOC={{ posthoc }} ALPHA(0.05)
 {% endif %}
+{% if include_spss_charts %}
+  /PLOT MEANS
+{% endif %}
   /MISSING ANALYSIS.
+{% if include_spss_charts and group_var %}
+{% for dep in dependent_vars %}
+GRAPH /BAR(SIMPLE)=MEAN({{ dep }}) BY {{ group_var }}.
+{% endfor %}
+{% endif %}
 {% elif test_type == 'ancova' %}
 {% for dep in dependent_vars %}
 UNIANOVA {{ dep }} BY {{ group_var }} WITH {{ covariates | join(' ') }}

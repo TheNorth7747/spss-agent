@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Plus, Search, X } from "lucide-react";
 import { apiClient } from "../api/client";
 import type {
@@ -7,6 +7,7 @@ import type {
   LLMProvidersPayload,
   LLMProviderView,
 } from "../api/types";
+import { followGlass, GlassButton, GlassTabs } from "@/components/liquid-glass";
 
 interface Props {
   open: boolean;
@@ -26,10 +27,15 @@ export const SettingsModal: React.FC<Props> = ({
   notify,
 }) => {
   const [activeTab, setActiveTab] = useState<"llm" | "spss">(initialTab);
+  const [tabDirection, setTabDirection] = useState<"right" | "left">("right");
+  const [kindDirection, setKindDirection] = useState<"right" | "left">("right");
+  const [hasSwitchedTab, setHasSwitchedTab] = useState(false);
+  const [hasSwitchedKind, setHasSwitchedKind] = useState(false);
+  const [bodyHeight, setBodyHeight] = useState<number | null>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const bodyInnerRef = useRef<HTMLDivElement>(null);
 
-  // ------------------------------------------------------------------
-  // 1. DSH 风格模型设置状态（默认仅展示列表 + 虚线添加按钮，点击后展开编辑面板）
-  // ------------------------------------------------------------------
+  // 1. 模型设置状态
   const [registry, setRegistry] = useState<LLMProvidersPayload | null>(null);
   const [editorOpen, setEditorOpen] = useState<boolean>(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -48,9 +54,7 @@ export const SettingsModal: React.FC<Props> = ({
   const [fetchingModels, setFetchingModels] = useState<boolean>(false);
   const [savingLlm, setSavingLlm] = useState<boolean>(false);
 
-  // ------------------------------------------------------------------
   // 2. 本地 SPSS 环境状态
-  // ------------------------------------------------------------------
   const [spssForm, setSpssForm] = useState<AppSettings>({
     spss_executable_path: "",
     spss_available: false,
@@ -102,9 +106,16 @@ export const SettingsModal: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setBodyHeight(null);
+      setHasSwitchedTab(false);
+      setHasSwitchedKind(false);
+      return;
+    }
     setActiveTab(initialTab);
     setEditorOpen(false);
+    setHasSwitchedTab(false);
+    setHasSwitchedKind(false);
     apiClient
       .getLlmProviders()
       .then((res) => setRegistry(res))
@@ -116,18 +127,67 @@ export const SettingsModal: React.FC<Props> = ({
       .catch((e) => notify(e.message, true));
   }, [open, initialTab]);
 
+  useLayoutEffect(() => {
+    if (!open) return;
+    const inner = bodyInnerRef.current;
+    if (!inner) return;
+
+    const computeTargetHeight = () => {
+      const maxH = Math.max(220, Math.floor(window.innerHeight * 0.86 - 76));
+      return Math.min(Math.ceil(inner.scrollHeight), maxH);
+    };
+
+    // 打开弹窗首帧直接落位，后续高度变化再触发平滑变形与 Glass 重测
+    setBodyHeight(computeTargetHeight());
+
+    let ready = false;
+    const rafId = window.requestAnimationFrame(() => {
+      ready = true;
+    });
+
+    const ro = new ResizeObserver(() => {
+      const nextH = computeTargetHeight();
+      if (ready && sheetRef.current) {
+        followGlass(sheetRef.current);
+      }
+      setBodyHeight((prev) => (prev === nextH ? prev : nextH));
+    });
+    ro.observe(inner);
+
+    const onWindowResize = () => {
+      const nextH = computeTargetHeight();
+      setBodyHeight((prev) => (prev === nextH ? prev : nextH));
+    };
+    window.addEventListener("resize", onWindowResize);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener("resize", onWindowResize);
+    };
+  }, [open]);
+
   if (!open) return null;
 
   const catalog = registry?.builtin_catalog || [];
   const selectedBuiltin = catalog.find((c) => c.key === providerType);
   const editingExisting = registry?.providers.find((p) => p.id === editingId);
 
+  const handleTabChange = (nextTab: "llm" | "spss") => {
+    if (nextTab === activeTab) return;
+    setTabDirection(nextTab === "spss" ? "right" : "left");
+    setHasSwitchedTab(true);
+    setActiveTab(nextTab);
+  };
+
   const handleSwitchKind = (nextKind: "builtin" | "custom") => {
+    if (nextKind === kind) return;
+    setKindDirection(nextKind === "custom" ? "right" : "left");
+    setHasSwitchedKind(true);
     setKind(nextKind);
     setFetchedModels([]);
     if (!editingId) {
       if (nextKind === "custom") {
-        // 自定义模型 API：默认模型 ID 必须留空，不预填 deepseek-chat
         setDefaultModel("");
         setBaseUrl("");
       } else {
@@ -300,47 +360,88 @@ export const SettingsModal: React.FC<Props> = ({
     }
   };
 
+  const tabMotionClass = hasSwitchedTab
+    ? tabDirection === "right"
+      ? "lg-tab-enter-right"
+      : "lg-tab-enter-left"
+    : "";
+  const kindMotionClass = hasSwitchedKind
+    ? kindDirection === "right"
+      ? "lg-tab-enter-right"
+      : "lg-tab-enter-left"
+    : "";
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="dsh-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="dsh-header">
-          <div className="dsh-segmented">
-            <button
-              className={`dsh-seg-btn ${activeTab === "llm" ? "active" : ""}`}
-              onClick={() => setActiveTab("llm")}
+    <div className="lg-modal-backdrop lg-modal-backdrop-top" onClick={onClose}>
+      <div
+        ref={sheetRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="环境与 AI 模型设置"
+        className="lg-modal-sheet"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Pinned Header: stays rock-steady while modal height morphs */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] px-6 pt-5 pb-3.5">
+          <GlassTabs
+            size="sm"
+            aria-label="设置分类"
+            value={activeTab}
+            onValueChange={handleTabChange}
+            options={[
+              { value: "llm", label: "模型设置" },
+              { value: "spss", label: "本地 SPSS 环境" },
+            ]}
+          />
+          <div className="flex items-center gap-2">
+            <div
+              className={`lg-header-action-fade ${
+                activeTab === "llm"
+                  ? "opacity-100 translate-x-0"
+                  : "pointer-events-none translate-x-2 opacity-0"
+              }`}
+              aria-hidden={activeTab !== "llm"}
             >
-              模型设置
-            </button>
-            <button
-              className={`dsh-seg-btn ${activeTab === "spss" ? "active" : ""}`}
-              onClick={() => setActiveTab("spss")}
-            >
-              本地 SPSS 环境
-            </button>
-          </div>
-          <div className="dsh-top-actions">
-            {activeTab === "llm" && (
-              <button className="dsh-outline-btn" onClick={handleOpenConfig}>
-                <FileText size={14} /> 打开配置文件
-              </button>
-            )}
-            <button className="dsh-icon-close" onClick={onClose} title="关闭">
-              <X size={18} />
-            </button>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                icon={<FileText />}
+                iconPosition="start"
+                tabIndex={activeTab === "llm" ? 0 : -1}
+                onClick={handleOpenConfig}
+              >
+                打开配置文件
+              </GlassButton>
+            </div>
+            <GlassButton
+              size="sm"
+              material="clear"
+              aria-label="关闭设置"
+              icon={<X />}
+              className="w-8 !px-0"
+              onClick={onClose}
+            />
           </div>
         </div>
 
-        {activeTab === "llm" ? (
-          <>
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 16, fontWeight: 700, color: "#111827" }}>模型</div>
-              <div className="dsh-hint-muted" style={{ marginTop: 2 }}>
+        {/* Smooth Height-Morph Container */}
+        <div
+          className="lg-modal-morph"
+          style={bodyHeight !== null ? { height: `${bodyHeight}px` } : undefined}
+        >
+          <div ref={bodyInnerRef} className="px-6 pt-4 pb-6">
+            {activeTab === "llm" ? (
+              <div key="llm" className={tabMotionClass}>
+            <div className="mb-3">
+              <div className="text-[16px] font-bold text-[var(--foreground)]">模型</div>
+              <div className="mt-0.5 text-[12.5px] text-[var(--muted-foreground)]">
                 填入各提供商的 API 密钥即可使用其模型，支持添加多个第三方或自定义模型接口。
               </div>
             </div>
 
-            {/* 1. 已配置模型提供商列表（每行均支持编辑与删除） */}
-            <div className="dsh-provider-list">
+            {/* 已配置模型提供商列表 */}
+            <div className="mb-3.5 flex flex-col gap-2.5">
               {(registry?.providers || []).map((p) => {
                 const isActive = registry?.active_provider_id === p.id;
                 return (
@@ -349,29 +450,39 @@ export const SettingsModal: React.FC<Props> = ({
                     className={`dsh-provider-row ${isActive ? "active" : ""}`}
                   >
                     <div
-                      className="dsh-provider-left"
+                      className="flex min-w-0 cursor-pointer items-center gap-2"
                       onClick={() => handleActivateProvider(p)}
                       title="点击设为当前使用模型"
                     >
-                      <span className="dsh-provider-name">{p.name}</span>
+                      <span className="truncate text-[14.5px] font-semibold text-[var(--foreground)]">
+                        {p.name}
+                      </span>
                       {p.kind === "custom" && (
-                        <span className="dsh-custom-badge">自定义</span>
+                        <span className="rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--muted-foreground)]">
+                          自定义
+                        </span>
                       )}
                       <span
                         className={`dsh-status-dot ${p.configured ? "ok" : "bad"}`}
                         title={p.configured ? "已配置可用" : "未配置密钥"}
                       />
-                      {isActive && <span className="dsh-active-badge">当前使用</span>}
+                      {isActive && (
+                        <span className="rounded-md bg-[var(--brand-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--brand)]">
+                          当前使用
+                        </span>
+                      )}
                     </div>
-                    <div className="dsh-provider-actions">
+                    <div className="flex shrink-0 items-center gap-2">
                       <button
-                        className="dsh-outline-btn"
+                        type="button"
+                        className="lg-row-btn"
                         onClick={() => loadIntoForm(p)}
                       >
                         编辑
                       </button>
                       <button
-                        className="dsh-delete-link"
+                        type="button"
+                        className="lg-row-btn lg-row-btn-danger"
                         onClick={() => handleDeleteProvider(p)}
                       >
                         删除
@@ -382,40 +493,38 @@ export const SettingsModal: React.FC<Props> = ({
               })}
             </div>
 
-            {/* 2. 折叠态：虚线"+ 添加模型提供商"按钮；展开态：编辑/新建面板 */}
             {!editorOpen ? (
               <button
+                type="button"
                 className="dsh-add-dashed-btn"
                 onClick={() => openNewForm(catalog)}
               >
-                <Plus size={15} /> 添加模型提供商
+                <Plus className="size-4" /> 添加模型提供商
               </button>
             ) : (
-              <div className="dsh-editor-card">
-                <div className="dsh-segmented">
-                  <button
-                    className={`dsh-seg-btn ${kind === "builtin" ? "active" : ""}`}
-                    onClick={() => handleSwitchKind("builtin")}
-                  >
-                    第三方模型提供商
-                  </button>
-                  <button
-                    className={`dsh-seg-btn ${kind === "custom" ? "active" : ""}`}
-                    onClick={() => handleSwitchKind("custom")}
-                  >
-                    自定义模型 API
-                  </button>
+              <div className="lg-panel-subtle lg-soft-reveal flex flex-col gap-3">
+                <div>
+                  <GlassTabs
+                    size="sm"
+                    aria-label="提供商类型"
+                    value={kind}
+                    onValueChange={handleSwitchKind}
+                    options={[
+                      { value: "builtin", label: "第三方模型提供商" },
+                      { value: "custom", label: "自定义模型 API" },
+                    ]}
+                  />
                 </div>
 
                 {kind === "builtin" ? (
-                  <>
-                    <div className="dsh-hint-muted">
+                  <div key="builtin" className={`flex flex-col gap-3 ${kindMotionClass}`}>
+                    <div className="text-[12.5px] text-[var(--muted-foreground)]">
                       从内置目录中选择 DeepSeek、OpenAI、Kimi、通义千问等提供商，填入其 API 密钥即可使用。
                     </div>
                     <div>
                       <label className="field-label">提供商</label>
                       <select
-                        className="dsh-input"
+                        className="lg-select"
                         value={providerType}
                         onChange={(e) => {
                           const key = e.target.value;
@@ -436,7 +545,7 @@ export const SettingsModal: React.FC<Props> = ({
                     <div>
                       <label className="field-label">API 密钥</label>
                       <input
-                        className="dsh-input"
+                        className="lg-input"
                         type="password"
                         value={apiKey}
                         placeholder={
@@ -448,27 +557,27 @@ export const SettingsModal: React.FC<Props> = ({
                       />
                       {selectedBuiltin && (
                         editingExisting?.env_detected ? (
-                          <div className="dsh-hint-ok">
+                          <div className="mt-1 text-[12.5px] text-[var(--success)]">
                             已检测到环境变量 {selectedBuiltin.env_var}，留空即可直接使用。
                           </div>
                         ) : !apiKey.trim() && providerType !== "ollama" ? (
-                          <div className="dsh-hint-warn">
+                          <div className="mt-1 text-[12.5px] text-[var(--warning)]">
                             未检测到环境变量。请填写 API 密钥，或设置环境变量 {selectedBuiltin.env_var}。
                           </div>
                         ) : null
                       )}
                     </div>
-                  </>
+                  </div>
                 ) : (
-                  <>
-                    <div className="dsh-hint-muted">
+                  <div key="custom" className={`flex flex-col gap-3 ${kindMotionClass}`}>
+                    <div className="text-[12.5px] text-[var(--muted-foreground)]">
                       接入任意兼容 OpenAI 协议的自建或第三方中转接口（如 OneAPI、vLLM、内部代理等）。
                     </div>
-                    <div className="grid-2">
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                       <div>
                         <label className="field-label">显示名称</label>
                         <input
-                          className="dsh-input"
+                          className="lg-input"
                           value={customName}
                           placeholder="例如：qwen-stu / OpenCode"
                           onChange={(e) => setCustomName(e.target.value)}
@@ -477,7 +586,7 @@ export const SettingsModal: React.FC<Props> = ({
                       <div>
                         <label className="field-label">默认模型 ID</label>
                         <input
-                          className="dsh-input"
+                          className="lg-input"
                           value={defaultModel}
                           placeholder="留空或填写模型 ID，如 qwen-plus"
                           onChange={(e) => setDefaultModel(e.target.value)}
@@ -487,32 +596,33 @@ export const SettingsModal: React.FC<Props> = ({
                     <div>
                       <label className="field-label">API 密钥</label>
                       <input
-                        className="dsh-input"
+                        className="lg-input"
                         type="password"
                         value={apiKey}
                         placeholder="sk-..."
                         onChange={(e) => setApiKey(e.target.value)}
                       />
                     </div>
-                  </>
+                  </div>
                 )}
 
-                <hr className="dsh-divider" />
+                <hr className="my-1 border-0 border-t border-[var(--border)]" />
 
                 <button
-                  className="dsh-accordion-btn"
+                  type="button"
+                  className="inline-flex cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent px-0 py-0.5 text-[13px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                   onClick={() => setShowAdvanced((s) => !s)}
                 >
-                  {showAdvanced ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                  {showAdvanced ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                   <span>自定义设置</span>
                 </button>
 
                 {(showAdvanced || kind === "custom") && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div className="flex flex-col gap-3">
                     <div>
                       <label className="field-label">API 地址</label>
                       <input
-                        className="dsh-input"
+                        className="lg-input"
                         value={baseUrl}
                         placeholder={
                           kind === "builtin"
@@ -522,7 +632,7 @@ export const SettingsModal: React.FC<Props> = ({
                         onChange={(e) => setBaseUrl(e.target.value)}
                       />
                       {kind === "builtin" && selectedBuiltin && (
-                        <div className="dsh-hint-muted" style={{ marginTop: 4 }}>
+                        <div className="mt-1 text-[12px] text-[var(--muted-foreground)]">
                           默认地址：{selectedBuiltin.default_base_url}
                         </div>
                       )}
@@ -531,8 +641,7 @@ export const SettingsModal: React.FC<Props> = ({
                     <div>
                       <label className="field-label">重试策略</label>
                       <select
-                        className="dsh-input"
-                        style={{ maxWidth: 260 }}
+                        className="lg-select max-w-[260px]"
                         value={retryPolicy}
                         onChange={(e) =>
                           setRetryPolicy(e.target.value as "default" | "aggressive" | "none")
@@ -544,12 +653,12 @@ export const SettingsModal: React.FC<Props> = ({
                       </select>
                     </div>
 
-                    <hr className="dsh-divider" />
+                    <hr className="my-1 border-0 border-t border-[var(--border)]" />
 
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div className="flex items-center justify-between gap-2">
                       <div>
-                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>模型目录</div>
-                        <div className="dsh-hint-muted">
+                        <div className="text-[13.5px] font-semibold">模型目录</div>
+                        <div className="text-[12px] text-[var(--muted-foreground)]">
                           {models.length === 0
                             ? kind === "builtin"
                               ? `正在使用适配器默认模型（${defaultModel || selectedBuiltin?.default_model || "gpt-4o-mini"}）`
@@ -557,36 +666,36 @@ export const SettingsModal: React.FC<Props> = ({
                             : `已配置 ${models.length} 个模型（当前默认：${defaultModel || models[0]}）`}
                         </div>
                       </div>
-                      <button
-                        className="dsh-delete-link"
-                        style={{ color: "#374151", fontWeight: 500 }}
-                        onClick={handleFetchModels}
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
                         disabled={fetchingModels}
+                        onClick={handleFetchModels}
                       >
                         {fetchingModels ? "获取中..." : "获取可用模型"}
-                      </button>
+                      </GlassButton>
                     </div>
 
-                    <div className="dsh-catalog-box">
+                    <div className="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--surface)] p-3 text-[12.5px] text-[var(--muted-foreground)]">
                       {models.length === 0 ? (
                         <div>模型选择器中将不显示任何模型；目录外 ID 仍可直接发送。</div>
                       ) : (
-                        <div className="dsh-model-chips">
+                        <div className="flex flex-wrap gap-2">
                           {models.map((m) => (
                             <div
                               key={m}
-                              className={`dsh-model-chip ${defaultModel === m ? "selected" : ""}`}
+                              className={`dsh-chip ${defaultModel === m ? "selected" : ""}`}
                             >
                               <span
-                                style={{ cursor: "pointer" }}
+                                className="cursor-pointer"
                                 onClick={() => setDefaultModel(m)}
                                 title="点击设为默认模型"
                               >
                                 {m}
                               </span>
                               <X
-                                size={12}
-                                style={{ cursor: "pointer", color: "#9ca3af" }}
+                                className="size-3 cursor-pointer opacity-60 hover:opacity-100"
                                 onClick={() => setModels(models.filter((x) => x !== m))}
                               />
                             </div>
@@ -595,13 +704,13 @@ export const SettingsModal: React.FC<Props> = ({
                       )}
 
                       {fetchedModels.length > 0 && (
-                        <div style={{ marginTop: 10, paddingTop: 10, borderTop: "1px dashed #e5e7eb" }}>
-                          <div style={{ marginBottom: 6, fontWeight: 600, color: "#374151" }}>
+                        <div className="mt-2.5 border-t border-dashed border-[var(--border)] pt-2.5">
+                          <div className="mb-1.5 font-semibold text-[var(--foreground)]">
                             远程可用模型（点击勾选加入目录）：
                           </div>
-                          <div className="dsh-model-chips" style={{ maxHeight: 110, overflowY: "auto" }}>
+                          <div className="flex max-h-[110px] flex-wrap gap-2 overflow-y-auto">
                             {fetchedModels.map((fid) => (
-                              <label key={fid} className="dsh-model-chip" style={{ cursor: "pointer" }}>
+                              <label key={fid} className="dsh-chip cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={models.includes(fid)}
@@ -616,97 +725,136 @@ export const SettingsModal: React.FC<Props> = ({
                     </div>
 
                     {addingModel ? (
-                      <div style={{ display: "flex", gap: 8 }}>
+                      <div className="flex items-center gap-2">
                         <input
-                          className="dsh-input"
+                          className="lg-input flex-1"
                           value={newModelInput}
                           placeholder="输入模型 ID"
                           onChange={(e) => setNewModelInput(e.target.value)}
                           onKeyDown={(e) => e.key === "Enter" && handleAddManualModel()}
                         />
-                        <button className="dsh-outline-btn" onClick={handleAddManualModel}>
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
+                          className="bg-[#0a6cff] text-white"
+                          onClick={handleAddManualModel}
+                        >
                           确定
-                        </button>
-                        <button className="dsh-outline-btn" onClick={() => setAddingModel(false)}>
+                        </GlassButton>
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
+                          className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                          onClick={() => setAddingModel(false)}
+                        >
                           取消
-                        </button>
+                        </GlassButton>
                       </div>
                     ) : (
                       <div>
-                        <button className="dsh-outline-btn" onClick={() => setAddingModel(true)}>
-                          <Plus size={14} /> 添加模型
-                        </button>
+                        <GlassButton
+                          size="sm"
+                          material="tinted"
+                          className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                          icon={<Plus />}
+                          iconPosition="start"
+                          onClick={() => setAddingModel(true)}
+                        >
+                          添加模型
+                        </GlassButton>
                       </div>
                     )}
                   </div>
                 )}
 
-                <div className="dsh-footer-actions">
-                  <button
-                    className="dsh-outline-btn"
+                <div className="mt-2 flex justify-end gap-3">
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
                     onClick={() => {
                       setEditorOpen(false);
                       setEditingId(null);
                     }}
                   >
                     取消
-                  </button>
-                  <button
-                    className="dsh-save-btn"
-                    onClick={handleSaveLlm}
+                  </GlassButton>
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-[#0a6cff] text-white"
                     disabled={savingLlm}
+                    onClick={handleSaveLlm}
                   >
                     {savingLlm ? "保存中..." : "保存"}
-                  </button>
+                  </GlassButton>
                 </div>
               </div>
             )}
-          </>
-        ) : (
-          <div className="dsh-editor-card">
-            <div>
-              <label className="field-label">本机 SPSS 主程序路径 (stats.exe / spssb.exe)</label>
-              <div style={{ display: "flex", gap: 8 }}>
-                <input
-                  className="dsh-input"
-                  value={spssForm.spss_executable_path}
-                  placeholder="例如：C:\Program Files\IBM\SPSS Statistics\stats.exe"
-                  onChange={(e) =>
-                    setSpssForm({ ...spssForm, spss_executable_path: e.target.value })
-                  }
-                />
-                <button className="dsh-outline-btn" onClick={handleScanSpss}>
-                  <Search size={14} /> 自动扫描
-                </button>
               </div>
-            </div>
+            ) : (
+              <div key="spss" className={tabMotionClass}>
+                <div className="lg-panel-subtle flex flex-col gap-3.5">
+                  <div>
+                    <label className="field-label">本机 SPSS 主程序路径 (stats.exe / spssb.exe)</label>
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        className="lg-input flex-1"
+                        value={spssForm.spss_executable_path}
+                        placeholder="例如：C:\Program Files\IBM\SPSS Statistics\stats.exe"
+                        onChange={(e) =>
+                          setSpssForm({ ...spssForm, spss_executable_path: e.target.value })
+                        }
+                      />
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="shrink-0 bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                        icon={<Search />}
+                        iconPosition="start"
+                        onClick={handleScanSpss}
+                      >
+                        自动扫描
+                      </GlassButton>
+                    </div>
+                  </div>
 
-            <div>
-              <label className="field-label">Hayes PROCESS 宏文件路径（可选 .sps）</label>
-              <input
-                className="dsh-input"
-                value={spssForm.process_macro_path}
-                placeholder="例如：C:\SPSS\PROCESS\process.sps"
-                onChange={(e) =>
-                  setSpssForm({ ...spssForm, process_macro_path: e.target.value })
-                }
-              />
-            </div>
+                  <div>
+                    <label className="field-label">Hayes PROCESS 宏文件路径（可选 .sps）</label>
+                    <input
+                      className="lg-input"
+                      value={spssForm.process_macro_path}
+                      placeholder="例如：C:\SPSS\PROCESS\process.sps"
+                      onChange={(e) =>
+                        setSpssForm({ ...spssForm, process_macro_path: e.target.value })
+                      }
+                    />
+                  </div>
 
-            <div className="dsh-footer-actions">
-              <button className="dsh-outline-btn" onClick={onClose}>
-                取消
-              </button>
-              <button
-                className="dsh-save-btn"
-                onClick={handleSaveSpss}
-                disabled={savingSpss}
-              >
-                {savingSpss ? "保存中..." : "保存 SPSS 设置"}
-              </button>
-            </div>
+                  <div className="mt-2 flex justify-end gap-3">
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                      onClick={onClose}
+                    >
+                      取消
+                    </GlassButton>
+                    <GlassButton
+                      size="sm"
+                      material="tinted"
+                      className="bg-[#0a6cff] text-white"
+                      disabled={savingSpss}
+                      onClick={handleSaveSpss}
+                    >
+                      {savingSpss ? "保存中..." : "保存 SPSS 设置"}
+                    </GlassButton>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

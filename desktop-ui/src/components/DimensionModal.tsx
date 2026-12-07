@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import type { ScaleDimensionConfig, VariableMapping } from "../api/types";
+import { GlassButton } from "@/components/liquid-glass";
 
 interface Props {
   open: boolean;
@@ -98,53 +99,69 @@ export const DimensionModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" style={{ width: 740 }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <h3 style={{ margin: 0 }}>{initial ? "编辑量表维度" : "新建量表维度与反向计分题"}</h3>
-          <button className="btn" onClick={onClose}><X size={15} /></button>
+    <div className="lg-modal-backdrop" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={initial ? "编辑量表维度" : "新建量表维度与反向计分题"}
+        className="lg-modal-sheet !w-[760px]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="lg-modal-scroll">
+        <div className="mb-3.5 flex items-center justify-between gap-3">
+          <h3 className="m-0 text-[16px] font-bold">
+            {initial ? "编辑量表维度" : "新建量表维度与反向计分题"}
+          </h3>
+          <GlassButton
+            size="sm"
+            material="clear"
+            aria-label="关闭弹窗"
+            icon={<X />}
+            className="w-8 !px-0"
+            onClick={onClose}
+          />
         </div>
 
-        <div className="grid-2" style={{ marginBottom: 10 }}>
+        <div className="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2">
           <div>
             <label className="field-label">维度中文名称</label>
-            <input className="input" value={label} placeholder="例如：学习动机" onChange={(e) => setLabel(e.target.value)} />
+            <input className="lg-input" value={label} placeholder="例如：学习动机" onChange={(e) => setLabel(e.target.value)} />
           </div>
           <div>
             <label className="field-label">维度英文变量名</label>
-            <input className="input" value={name} placeholder="例如：Motivation" onChange={(e) => setName(e.target.value)} />
+            <input className="lg-input" value={name} placeholder="例如：Motivation" onChange={(e) => setName(e.target.value)} />
           </div>
         </div>
 
-        <div className="grid-3" style={{ marginBottom: 12 }}>
+        <div className="mb-3.5 grid grid-cols-1 gap-3 md:grid-cols-3">
           <div>
             <label className="field-label">量表最小值</label>
-            <input className="input" type="number" value={minVal} onChange={(e) => setMinVal(Number(e.target.value))} />
+            <input className="lg-input" type="number" value={minVal} onChange={(e) => setMinVal(Number(e.target.value))} />
           </div>
           <div>
             <label className="field-label">量表最大值</label>
-            <input className="input" type="number" value={maxVal} onChange={(e) => setMaxVal(Number(e.target.value))} />
+            <input className="lg-input" type="number" value={maxVal} onChange={(e) => setMaxVal(Number(e.target.value))} />
           </div>
           <div>
             <label className="field-label">维度合成方式</label>
-            <select className="select" value={agg} onChange={(e) => setAgg(e.target.value as "mean" | "sum")}>
+            <select className="lg-select" value={agg} onChange={(e) => setAgg(e.target.value as "mean" | "sum")}>
               <option value="mean">维度均分 (推荐)</option>
               <option value="sum">维度总分</option>
             </select>
           </div>
         </div>
 
-        <div className="grid-2">
+        <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           <div>
             <label className="field-label">① 勾选所属题项</label>
-            <div className="checklist" style={{ maxHeight: 220 }}>
+            <div className="lg-checklist max-h-[220px]">
               {mappings.map((m) => (
-                <label className="check-item" key={m.spss_name}>
+                <label className="lg-check-item" key={m.spss_name}>
                   <input type="checkbox" checked={items.includes(m.spss_name)} onChange={() => toggleItem(m.spss_name)} />
                   <span>
                     <strong>{m.spss_name}</strong> · {m.original_name}
                     {isLikelyReverse(m) && (
-                      <span style={{ marginLeft: 6, fontSize: 11, color: "#d97706", fontWeight: 600 }}>[疑似反向]</span>
+                      <span className="ml-1.5 text-[11px] font-semibold text-[var(--warning)]">[疑似反向]</span>
                     )}
                   </span>
                 </label>
@@ -153,33 +170,33 @@ export const DimensionModal: React.FC<Props> = ({
           </div>
 
           <div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-              <label className="field-label" style={{ marginBottom: 0 }}>② 勾选其中反向计分题</label>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label className="field-label !mb-0">② 勾选其中反向计分题</label>
               {suspectedRevInSelected.length > 0 && (
-                <button
-                  className="btn"
-                  style={{ padding: "2px 8px", fontSize: 11.5 }}
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                  icon={<Sparkles />}
+                  iconPosition="start"
                   onClick={handleAutoMarkReverse}
                 >
-                  <Sparkles size={12} /> 一键勾选疑似反向题
-                </button>
+                  一键勾选疑似反向题
+                </GlassButton>
               )}
             </div>
-            <div className="checklist" style={{ maxHeight: 220 }}>
+            <div className="lg-checklist max-h-[220px]">
               {selectedItemMappings.length === 0 ? (
-                <div style={{ color: "var(--muted)", fontSize: 12.5, padding: 12 }}>
+                <div className="p-3 text-[12.5px] text-[var(--muted-foreground)]">
                   请先在左侧 ① 勾选属于该维度的题项，右侧将仅显示已选题项供确认反向计分。
                 </div>
               ) : (
                 selectedItemMappings.map((m) => (
                   <label
-                    className="check-item"
+                    className={`lg-check-item ${
+                      isLikelyReverse(m) ? "rounded-md bg-[var(--warning-bg)] !px-1.5" : ""
+                    }`}
                     key={m.spss_name}
-                    style={
-                      isLikelyReverse(m)
-                        ? { background: "#fffbeb", borderRadius: 6, padding: "4px 6px" }
-                        : undefined
-                    }
                   >
                     <input type="checkbox" checked={revItems.includes(m.spss_name)} onChange={() => toggleRev(m.spss_name)} />
                     <span>
@@ -192,11 +209,26 @@ export const DimensionModal: React.FC<Props> = ({
           </div>
         </div>
 
-        {error && <p style={{ color: "var(--danger)", fontSize: 12.5, marginTop: 10 }}>{error}</p>}
+        {error && <p className="mt-2.5 text-[12.5px] text-[var(--danger)]">{error}</p>}
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
-          <button className="btn" onClick={onClose}>取消</button>
-          <button className="btn btn-primary" onClick={handleSubmit}>保存维度</button>
+        <div className="mt-4 flex justify-end gap-3">
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+            onClick={onClose}
+          >
+            取消
+          </GlassButton>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="bg-[#0a6cff] text-white"
+            onClick={handleSubmit}
+          >
+            保存维度
+          </GlassButton>
+        </div>
         </div>
       </div>
     </div>

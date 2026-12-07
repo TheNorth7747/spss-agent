@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 import uvicorn
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -32,6 +34,10 @@ from src.desktop.folder_picker import pick_directory_dialog
 from src.desktop.settings_store import discover_spss_executables, save_env_config
 from src.exporters.docx_tables import export_analysis_report_docx
 from src.exporters.mediation_plot import plot_mediation_diagram
+from src.exporters.statistical_charts import (
+    build_auto_chart_specs,
+    render_statistical_chart,
+)
 from src.llm.client import LLMClient, audit_narrative_numbers
 from src.llm.provider_store import (
     BUILTIN_BY_KEY,
@@ -47,6 +53,7 @@ from src.llm.provider_store import (
     sync_registry_to_app_config,
 )
 from src.schemas.analysis import AnalysisPipelineConfig
+from src.schemas.charts import AggregationType, ChartPalette, ChartSpec, ChartType
 from src.schemas.cleaning import CleaningRuleConfig, ScaleDimensionConfig, VariableMapping
 
 
@@ -89,6 +96,19 @@ class AiPlanRequest(BaseModel):
 
 class ExportAllRequest(BaseModel):
     target_dir: Optional[str] = None
+
+
+class ChartPatchRequest(BaseModel):
+    chart_type: Optional[ChartType] = None
+    title: Optional[str] = None
+    aggregation: Optional[AggregationType] = None
+    palette: Optional[ChartPalette] = None
+    show_values: Optional[bool] = None
+    show_error_bars: Optional[bool] = None
+    legend_position: Optional[Literal["bottom", "top_right", "none"]] = None
+    x_label: Optional[str] = None
+    y_label: Optional[str] = None
+    included_in_export: Optional[bool] = None
 
 
 class ProviderUpsertRequest(BaseModel):
@@ -135,7 +155,7 @@ def create_app(
     env_path: Optional[Path] = None,
 ) -> FastAPI:
     """构建配置完整的 FastAPI 应用实例。"""
-    app = FastAPI(title="spss-agent Local Engine", version="0.2.0")
+    app = FastAPI(title="spss-agent Local Engine", version="0.3.0")
     session = LocalSessionManager(config=config)
     providers_path = (env_path.parent / "llm_providers.json") if env_path else get_providers_file_path()
     registry: LLMProviderRegistry = load_provider_registry(
@@ -190,7 +210,7 @@ def create_app(
         cfg = session.config
         return {
             "status": "ok",
-            "version": "0.2.0",
+            "version": "0.3.0",
             "spss_available": bool(cfg.spss_executable_path and cfg.spss_executable_path.exists()),
             "workspace_dir": str(cfg.workspace_dir),
         }
@@ -653,6 +673,49 @@ def create_app(
             return session.dataset.df
         return None
 
+    def _chart_label_maps() -> tuple[dict[str, str], dict[str, dict[Any, str]]]:
+        var_labels: dict[str, str] = {}
+        value_labels: dict[str, dict[Any, str]] = {}
+        if session.dataset is not None:
+            var_labels.update(session.dataset.variable_labels)
+            value_labels.update(session.dataset.value_labels)
+            for mp in session.dataset.mappings:
+                if mp.label:
+                    var_labels[mp.spss_name] = mp.label
+                if mp.value_labels:
+                    value_labels[mp.spss_name] = dict(mp.value_labels)
+        for dim in session.dimensions:
+            if dim.label:
+                var_labels[dim.name] = dim.label
+        return var_labels, value_labels
+
+    def _refresh_auto_charts() -> None:
+        if session.parsed_bundle is None:
+            return
+        mappings = session.dataset.mappings if session.dataset else []
+        auto_charts = build_auto_chart_specs(
+            bundle=session.parsed_bundle,
+            df=_active_df(),
+            mappings=mappings,
+            dimensions=session.dimensions,
+        )
+        custom_charts = [c for c in session.charts if c.source == "custom"]
+        session.charts = auto_charts + custom_charts
+        session.chart_files = {}
+
+    def _render_chart_file(spec: ChartSpec, out_path: Path, save_svg: bool = False) -> Path:
+        var_labels, value_labels = _chart_label_maps()
+        return render_statistical_chart(
+            spec=spec,
+            output_path=out_path,
+            df=_active_df(),
+            bundle=session.parsed_bundle,
+            var_labels=var_labels,
+            value_labels=value_labels,
+            dpi=300,
+            save_svg=save_svg,
+        )
+
     @app.post("/api/step4/run-auto")
     def step4_run_auto() -> dict[str, Any]:
         df = _active_df()
@@ -684,6 +747,7 @@ def create_app(
             if bundle is not None:
                 session.parsed_bundle = bundle
                 session.preview_plots = {}
+                _refresh_auto_charts()
                 session.mark_step_fresh(4)
         return session.to_summary_dict()
 
@@ -727,6 +791,7 @@ def create_app(
             session.spss_run_result = res.model_copy(update={"outputs_ready": ready})
             session.parsed_bundle = bundle
             session.preview_plots = {}
+            _refresh_auto_charts()
             session.mark_step_fresh(4)
         return session.to_summary_dict()
 
@@ -758,6 +823,7 @@ def create_app(
         with session.lock:
             session.parsed_bundle = bundle
             session.preview_plots = {}
+            _refresh_auto_charts()
             session.mark_step_fresh(4)
         return session.to_summary_dict()
 
@@ -775,6 +841,7 @@ def create_app(
             session.is_demo_mode = True
             session.parsed_bundle = bundle
             session.preview_plots = {}
+            _refresh_auto_charts()
             session.mark_step_fresh(4)
         return session.to_summary_dict()
 
@@ -809,6 +876,90 @@ def create_app(
                 session.preview_plots[index] = png_path
         return Response(content=png_path.read_bytes(), media_type="image/png")
 
+    @app.get("/api/step5/charts")
+    def step5_list_charts() -> dict[str, Any]:
+        with session.lock:
+            return {"charts": [c.model_dump(mode="json") for c in session.charts]}
+
+    @app.post("/api/step5/charts/custom")
+    def step5_create_custom_chart(spec: ChartSpec) -> dict[str, Any]:
+        if _active_df() is None and session.parsed_bundle is None:
+            raise HTTPException(status_code=400, detail="请先导入数据或解析 SPSS 结果后再创建图表")
+        chart_id = spec.id.strip() if spec.id and spec.id.strip() else f"custom_{uuid.uuid4().hex[:8]}"
+        new_spec = spec.model_copy(update={"id": chart_id, "source": "custom"})
+        if not new_spec.title:
+            var_labels, _ = _chart_label_maps()
+            if new_spec.y_vars:
+                y_names = "、".join(var_labels.get(v, v) for v in new_spec.y_vars[:3])
+                x_name = var_labels.get(new_spec.x_var, new_spec.x_var) if new_spec.x_var else ""
+                new_spec = new_spec.model_copy(
+                    update={"title": f"{x_name} — {y_names}" if x_name else y_names}
+                )
+            elif new_spec.x_var:
+                x_name = var_labels.get(new_spec.x_var, new_spec.x_var)
+                new_spec = new_spec.model_copy(update={"title": f"{x_name} 分布图"})
+
+        run_dir = (
+            session.spss_run_result.run_dir
+            if session.spss_run_result is not None
+            else session.config.create_run_dir("charts")
+        )
+        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", chart_id)
+        out_png = run_dir / f"chart_preview_{safe_id}.png"
+        try:
+            _render_chart_file(new_spec, out_png, save_svg=False)
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"图表生成失败: {exc}") from exc
+
+        with session.lock:
+            session.charts = [c for c in session.charts if c.id != chart_id] + [new_spec]
+            session.chart_files[chart_id] = out_png
+        return session.to_summary_dict()
+
+    @app.patch("/api/step5/charts/{chart_id}")
+    def step5_update_chart(chart_id: str, patch: ChartPatchRequest) -> dict[str, Any]:
+        with session.lock:
+            target_idx = next((i for i, c in enumerate(session.charts) if c.id == chart_id), None)
+            if target_idx is None:
+                raise HTTPException(status_code=404, detail=f"未找到图表: {chart_id}")
+            updates = patch.model_dump(exclude_none=True)
+            updated = session.charts[target_idx].model_copy(update=updates)
+            session.charts[target_idx] = updated
+            session.chart_files.pop(chart_id, None)
+        return session.to_summary_dict()
+
+    @app.delete("/api/step5/charts/{chart_id}")
+    def step5_delete_chart(chart_id: str) -> dict[str, Any]:
+        with session.lock:
+            before = len(session.charts)
+            session.charts = [c for c in session.charts if c.id != chart_id]
+            if len(session.charts) == before:
+                raise HTTPException(status_code=404, detail=f"未找到图表: {chart_id}")
+            session.chart_files.pop(chart_id, None)
+        return session.to_summary_dict()
+
+    @app.get("/api/step5/charts/{chart_id}/image")
+    def step5_get_chart_image(chart_id: str) -> Response:
+        spec = next((c for c in session.charts if c.id == chart_id), None)
+        if spec is None:
+            raise HTTPException(status_code=404, detail=f"未找到图表: {chart_id}")
+        png_path = session.chart_files.get(chart_id)
+        if png_path is None or not png_path.exists():
+            run_dir = (
+                session.spss_run_result.run_dir
+                if session.spss_run_result is not None
+                else session.config.create_run_dir("charts")
+            )
+            safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", chart_id)
+            png_path = run_dir / f"chart_preview_{safe_id}.png"
+            try:
+                _render_chart_file(spec, png_path, save_svg=False)
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=f"图表渲染失败: {exc}") from exc
+            with session.lock:
+                session.chart_files[chart_id] = png_path
+        return Response(content=png_path.read_bytes(), media_type="image/png")
+
     @app.post("/api/step5/ai-interpret")
     def step5_ai_interpret() -> dict[str, Any]:
         bundle = session.parsed_bundle
@@ -840,14 +991,19 @@ def create_app(
             target_dir = session.config.create_run_dir("export")
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        var_labels = session.dataset.variable_labels if session.dataset else {}
+        var_labels, _ = _chart_label_maps()
         narrative = session.interpretation.academic_text if session.interpretation else None
-        docx_path = export_analysis_report_docx(
-            bundle=bundle,
-            output_path=target_dir / "spss_agent_report.docx",
-            var_labels=var_labels,
-            narrative_text=narrative,
-        )
+
+        stat_charts: list[tuple[ChartSpec, Path]] = []
+        selected_charts = [c for c in session.charts if c.included_in_export]
+        for idx, cspec in enumerate(selected_charts):
+            safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", cspec.id or f"chart_{idx + 1}")
+            c_png = target_dir / f"chart_{idx + 1}_{safe_id}.png"
+            try:
+                _render_chart_file(cspec, c_png, save_svg=True)
+                stat_charts.append((cspec, c_png))
+            except Exception:
+                continue
 
         plots: list[Path] = []
         for idx, med in enumerate(bundle.mediations):
@@ -860,9 +1016,32 @@ def create_app(
             )
             plots.append(p)
 
+        docx_chart_images: list[tuple[str, Path]] = [
+            (cspec.title or f"统计图表 {i + 1}", c_png)
+            for i, (cspec, c_png) in enumerate(stat_charts)
+        ]
+        for idx, (med, p) in enumerate(zip(bundle.mediations, plots)):
+            x_zh = var_labels.get(med.x, med.x)
+            m_zh = "/".join(var_labels.get(m, m) for m in med.mediators)
+            y_zh = var_labels.get(med.y, med.y)
+            docx_chart_images.append((f"中介效应路径图（{x_zh} → {m_zh} → {y_zh}）", p))
+
+        docx_path = export_analysis_report_docx(
+            bundle=bundle,
+            output_path=target_dir / "spss_agent_report.docx",
+            var_labels=var_labels,
+            narrative_text=narrative,
+            chart_images=docx_chart_images,
+        )
+
         zip_path = target_dir / "spss_agent_deliverables.zip"
         with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.write(docx_path, arcname=docx_path.name)
+            for _, c_png in stat_charts:
+                zf.write(c_png, arcname=c_png.name)
+                c_svg = c_png.with_suffix(".svg")
+                if c_svg.exists():
+                    zf.write(c_svg, arcname=c_svg.name)
             for p in plots:
                 zf.write(p, arcname=p.name)
                 svg_p = p.with_suffix(".svg")
@@ -878,6 +1057,10 @@ def create_app(
             artifacts["png"] = plots[0]
             if plots[0].with_suffix(".svg").exists():
                 artifacts["svg"] = plots[0].with_suffix(".svg")
+        elif stat_charts:
+            artifacts["png"] = stat_charts[0][1]
+            if stat_charts[0][1].with_suffix(".svg").exists():
+                artifacts["svg"] = stat_charts[0][1].with_suffix(".svg")
 
         with session.lock:
             session.last_export_dir = target_dir

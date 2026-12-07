@@ -3,7 +3,17 @@ import { Copy, Download, FileText, FolderOpen, Sparkles, X } from "lucide-react"
 import { apiClient } from "../api/client";
 import { openPathInSystem } from "../api/tauriBridge";
 import type { SessionStateSnapshot } from "../api/types";
+import { ChartStudio } from "../components/ChartStudio";
 import { formatSigStars, formatVarChineseOnly } from "../utils/varLabel";
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from "@/components/liquid-glass";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 interface Props {
   state: SessionStateSnapshot;
@@ -20,7 +30,6 @@ function normalizeDir(p?: string | null): string {
 export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) => {
   const [tab, setTab] = useState<"tables" | "plot" | "ai">("tables");
   const [medIdx, setMedIdx] = useState(0);
-  const [plotUrl, setPlotUrl] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [customExportDir, setCustomExportDir] = useState<string>(() => {
     try {
@@ -57,17 +66,9 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
     }
   }, [meds.length]);
 
-  useEffect(() => {
-    if (med) {
-      apiClient.getPlotUrl(medIdx).then(setPlotUrl).catch(() => setPlotUrl(""));
-    } else {
-      setPlotUrl("");
-    }
-  }, [medIdx, med?.indirect_effect, med?.x, med?.y]);
-
   if (!bundle) {
     return (
-      <div className="banner neutral">
+      <div className="lg-banner neutral">
         尚未解析任何统计结果，请先在第 4 步运行 SPSS 或加载分析结果。
       </div>
     );
@@ -118,13 +119,16 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
       const target = await resolveOrPickExportDir();
       if (!target) {
         notify("已取消导出，未选定保存路径");
-        return;
+        throw new Error("CANCELLED");
       }
       const next = await apiClient.exportAll(target);
       onStateChange(next);
       notify(`全套论文成果已保存至：${next.last_export_dir}`);
     } catch (e: unknown) {
-      notify(e instanceof Error ? e.message : "导出失败", true);
+      if (!(e instanceof Error && e.message === "CANCELLED")) {
+        notify(e instanceof Error ? e.message : "导出失败", true);
+      }
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -188,16 +192,15 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
   return (
     <>
       {med ? (
-        <div className={`banner ${bannerClass}`}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-            <div style={{ fontWeight: 700, fontSize: 15 }}>
+        <div className={`lg-banner ${bannerClass}`}>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="text-[15px] font-bold">
               中介效应判定结论：{med.conclusion_label_zh || med.conclusion}（{zhName(med.x)} →{" "}
               {med.mediators.map(zhName).join(" / ")} → {zhName(med.y)}）
             </div>
             {meds.length > 1 && (
               <select
-                className="select"
-                style={{ width: "auto", minWidth: 220 }}
+                className="lg-select !w-auto min-w-[220px]"
                 value={medIdx}
                 onChange={(e) => setMedIdx(Number(e.target.value))}
               >
@@ -209,38 +212,39 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
               </select>
             )}
           </div>
-          <div style={{ marginTop: 6, fontSize: 13 }}>
+          <div className="mt-1.5 text-[13px]">
             总效应 c = {med.c.toFixed(4)} | 直接效应 c' = {med.c_prime.toFixed(4)} | 间接效应 ab ={" "}
             {med.indirect_effect.toFixed(4)} | 95% BootCI [{med.boot_llci.toFixed(4)}, {med.boot_ulci.toFixed(4)}]
             {med.effect_ratio_pct != null && ` | 中介效应占比 = ${med.effect_ratio_pct.toFixed(2)}%`}
             {med.suppression_ratio_pct != null && ` | |ab/c'| = ${med.suppression_ratio_pct.toFixed(2)}%`}
           </div>
-          {med.warning_note && <div style={{ marginTop: 6, fontSize: 12.5 }}>⚠️ {med.warning_note}</div>}
+          {med.warning_note && <div className="mt-1.5 text-[12.5px]">⚠️ {med.warning_note}</div>}
         </div>
       ) : (
-        <div className="banner info">✅ SPSS 原生统计表已解析就绪，可在下方预览核心指标并导出 Word 三线表。</div>
+        <div className="lg-banner info">✅ SPSS 原生统计表已解析就绪，可在下方预览核心指标并导出 Word 三线表。</div>
       )}
 
-      <div className="card">
-        <div className="tabs">
-          <button className={`tab-btn ${tab === "tables" ? "active" : ""}`} onClick={() => setTab("tables")}>
-            📋 论文三线表数据预览
-          </button>
-          <button className={`tab-btn ${tab === "plot" ? "active" : ""}`} onClick={() => setTab("plot")}>
-            📈 300 DPI 中介路径图
-          </button>
-          <button className={`tab-btn ${tab === "ai" ? "active" : ""}`} onClick={() => setTab("ai")}>
-            📝 AI 双视角论文解读
-          </button>
+      <div className="lg-panel flex flex-col gap-3.5">
+        <div className="overflow-x-auto pb-0.5">
+          <GlassTabs
+            size="sm"
+            aria-label="成果预览视图"
+            value={tab}
+            onValueChange={setTab}
+            options={[
+              { value: "tables", label: "📋 论文三线表数据预览" },
+              { value: "plot", label: `📊 统计图表与路径图 (${(state.charts?.length ?? 0) + meds.length})` },
+              { value: "ai", label: "📝 AI 双视角论文解读" },
+            ]}
+          />
         </div>
 
         {tab === "tables" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            {/* 1. 人口学频数分布 */}
+          <div className="flex flex-col gap-3.5">
             {bundle.descriptives && bundle.descriptives.frequencies.length > 0 && (
               <div>
                 <div className="field-label">样本基本情况（人口学频数分布）</div>
-                <div className="table-wrap">
+                <div className="lg-table-wrap">
                   <table className="data-table">
                     <thead>
                       <tr>
@@ -267,7 +271,6 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
               </div>
             )}
 
-            {/* 2. 核心变量下三角相关矩阵 */}
             {bundle.correlations.map((cm, cIdx) => {
               const cellMap = new Map(
                 cm.cells.map((c) => [`${c.var_x}__${c.var_y}`, c])
@@ -275,7 +278,7 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
               return (
                 <div key={`corr-${cIdx}`}>
                   <div className="field-label">核心变量相关矩阵（{cm.method.toUpperCase()}，下三角）</div>
-                  <div className="table-wrap">
+                  <div className="lg-table-wrap">
                     <table className="data-table">
                       <thead>
                         <tr>
@@ -306,10 +309,9 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
               );
             })}
 
-            {/* 3. 描述 / 差异 / 回归 / 中介综合摘要表 */}
             <div>
               <div className="field-label">描述统计、差异检验、回归与中介综合结果</div>
-              <div className="table-wrap">
+              <div className="lg-table-wrap">
                 <table className="data-table">
                   <thead>
                     <tr>
@@ -365,69 +367,65 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
         )}
 
         {tab === "plot" && (
-          <div style={{ textAlign: "center", padding: 12 }}>
-            {meds.length > 1 && (
-              <div style={{ marginBottom: 10 }}>
-                <select
-                  className="select"
-                  style={{ width: "auto", minWidth: 260 }}
-                  value={medIdx}
-                  onChange={(e) => setMedIdx(Number(e.target.value))}
-                >
-                  {meds.map((m, i) => (
-                    <option key={i} value={i}>
-                      中介路径图 #{i + 1}: {zhName(m.x)} → {m.mediators.map(zhName).join("/")} → {zhName(m.y)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {plotUrl ? (
-              <img src={plotUrl} alt="中介效应路径图" style={{ maxWidth: "100%", maxHeight: 390, borderRadius: 8, border: "1px solid #e2e8f0" }} />
-            ) : (
-              <div style={{ color: "var(--muted)", padding: 40 }}>当前结果不包含中介效应模型</div>
-            )}
-          </div>
+          <ChartStudio state={state} onStateChange={onStateChange} notify={notify} />
         )}
 
         {tab === "ai" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div className="flex flex-col gap-3">
             <div>
-              <button className="btn btn-primary" onClick={handleAiInterpret} disabled={busy}>
-                <Sparkles size={14} /> {busy ? "生成中..." : "生成论文第四章学术描述 + 通俗结论"}
-              </button>
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className="bg-[#0a6cff] text-white"
+                icon={<Sparkles />}
+                iconPosition="start"
+                disabled={busy}
+                onClick={handleAiInterpret}
+              >
+                {busy ? "生成中..." : "生成论文第四章学术描述 + 通俗结论"}
+              </GlassButton>
             </div>
             {state.interpretation && (
               <>
-                <div className={`banner ${state.interpretation_unmatched.length === 0 ? "success" : "warning"}`}>
+                <div className={`lg-banner ${state.interpretation_unmatched.length === 0 ? "success" : "warning"}`}>
                   {state.interpretation_unmatched.length === 0
                     ? "✅ 数值一致性核验通过：文中全部统计数值均严格源自 SPSS 确定性结果。"
                     : `⚠️ 以下小数未在原始 JSON 中精确匹配：${state.interpretation_unmatched.join(", ")}`}
                 </div>
-                <div className="card" style={{ background: "#f8fafc" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                    <strong>论文第四章学术描述：</strong>
-                    <button
-                      className="btn"
-                      style={{ padding: "3px 10px", fontSize: 12 }}
-                      onClick={() => copyText(state.interpretation!.academic_text, "论文学术描述")}
-                    >
-                      <Copy size={12} /> 一键复制
-                    </button>
+                <div className="lg-panel-subtle flex flex-col gap-3">
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <strong>论文第四章学术描述：</strong>
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                        icon={<Copy />}
+                        iconPosition="start"
+                        onClick={() => copyText(state.interpretation!.academic_text, "论文学术描述")}
+                      >
+                        一键复制
+                      </GlassButton>
+                    </div>
+                    <p className="m-0 whitespace-pre-wrap text-[13.5px]">{state.interpretation.academic_text}</p>
                   </div>
-                  <p style={{ whiteSpace: "pre-wrap", marginTop: 0 }}>{state.interpretation.academic_text}</p>
 
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                    <strong>研究者通俗结论速览：</strong>
-                    <button
-                      className="btn"
-                      style={{ padding: "3px 10px", fontSize: 12 }}
-                      onClick={() => copyText(state.interpretation!.plain_summary, "通俗结论速览")}
-                    >
-                      <Copy size={12} /> 一键复制
-                    </button>
+                  <div className="border-t border-[var(--border)] pt-3">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <strong>研究者通俗结论速览：</strong>
+                      <GlassButton
+                        size="sm"
+                        material="tinted"
+                        className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                        icon={<Copy />}
+                        iconPosition="start"
+                        onClick={() => copyText(state.interpretation!.plain_summary, "通俗结论速览")}
+                      >
+                        一键复制
+                      </GlassButton>
+                    </div>
+                    <p className="m-0 whitespace-pre-wrap text-[13.5px]">{state.interpretation.plain_summary}</p>
                   </div>
-                  <p style={{ whiteSpace: "pre-wrap", margin: 0 }}>{state.interpretation.plain_summary}</p>
                 </div>
               </>
             )}
@@ -436,58 +434,104 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
       </div>
 
       {/* 桌面端友好导出栏 */}
-      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <label className="field-label" style={{ marginBottom: 0 }}>
+      <div className="lg-panel flex flex-col gap-3.5">
+        <div className="flex flex-col gap-2">
+          <label className="field-label !mb-0">
             成果导出保存路径（自定义文件夹）
           </label>
-          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <input
-              className="input"
-              style={{ flex: 1, minWidth: 260 }}
+          <div className="flex flex-wrap items-center gap-3">
+            <GlassInput
+              size="sm"
+              className="min-w-[260px] flex-1"
+              clearLabel="清空路径"
               value={customExportDir}
-              onChange={(e) => setCustomExportDir(e.target.value)}
+              onValueChange={setCustomExportDir}
               placeholder="点击右侧选择保存文件夹（若留空，点击导出时会自动弹出文件夹选择框）"
             />
-            <button className="btn" type="button" onClick={handlePickExportDir} disabled={busy}>
-              <FolderOpen size={14} /> 选择文件夹...
-            </button>
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+              icon={<FolderOpen />}
+              iconPosition="start"
+              disabled={busy}
+              onClick={handlePickExportDir}
+            >
+              选择文件夹...
+            </GlassButton>
             {customExportDir.trim() && (
-              <button
-                className="btn btn-ghost"
-                type="button"
-                title="清空已选保存路径"
-                onClick={() => setCustomExportDir("")}
+              <GlassButton
+                size="sm"
+                material="clear"
+                icon={<X />}
+                iconPosition="start"
                 disabled={busy}
+                onClick={() => setCustomExportDir("")}
               >
-                <X size={14} /> 清除
-              </button>
+                清除
+              </GlassButton>
             )}
           </div>
         </div>
 
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button className="btn" onClick={() => handleOpenArtifact("docx")} disabled={busy}>
-              <FileText size={14} /> 直接打开 Word 三线表报告
-            </button>
-            {med && (
-              <button className="btn" onClick={() => handleOpenArtifact("png")} disabled={busy}>
-                <Download size={14} /> 打开 300 DPI 路径图
-              </button>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-3.5">
+          <GlassButtonGroup
+            size="sm"
+            material="tinted"
+            aria-label="快捷打开成果"
+            className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+          >
+            <GlassButtonGroupItem disabled={busy} onClick={() => void handleOpenArtifact("docx")}>
+              <FileText className="size-3.5" />
+              <span>打开 Word 三线表报告</span>
+            </GlassButtonGroupItem>
+            {(med || (state.charts ?? []).some((c) => c.included_in_export)) && (
+              <>
+                <GlassButtonGroupSeparator />
+                <GlassButtonGroupItem disabled={busy} onClick={() => void handleOpenArtifact("png")}>
+                  <Download className="size-3.5" />
+                  <span>{med ? "打开 300 DPI 路径图" : "打开 300 DPI 统计图"}</span>
+                </GlassButtonGroupItem>
+              </>
             )}
             {state.last_export_dir && (
-              <button className="btn" onClick={() => openPathInSystem(state.last_export_dir!).catch((e) => notify(e.message, true))}>
-                <FolderOpen size={14} /> 打开所在文件夹
-              </button>
+              <>
+                <GlassButtonGroupSeparator />
+                <GlassButtonGroupItem
+                  onClick={() => openPathInSystem(state.last_export_dir!).catch((e) => notify(e.message, true))}
+                >
+                  <FolderOpen className="size-3.5" />
+                  <span>打开所在文件夹</span>
+                </GlassButtonGroupItem>
+              </>
             )}
-          </div>
-          <button className="btn btn-success" onClick={handleExportAll} disabled={busy}>
-            <Download size={14} /> {busy ? "打包中..." : "一键生成并保存全套成果 (.docx + .png + .zip)"}
-          </button>
+          </GlassButtonGroup>
+
+          <GlassActionButton
+            aria-label="一键生成并保存全套成果 (.docx + .png + .zip)"
+            size="sm"
+            material="tinted"
+            className="bg-emerald-600 text-white"
+            icon={<Download className="size-3.5" />}
+            pendingLabel="打包导出中"
+            successLabel="已保存成果"
+            resetAfter={2600}
+            sweep={{
+              from: "center",
+              colors: ["#047857", "#10b981", "#6ee7b7", "#d1fae5"],
+            }}
+            disabled={busy}
+            onAction={handleExportAll}
+            onActionError={() => {
+              // 错误提示已在 handleExportAll 内处理
+            }}
+          >
+            一键生成并保存全套成果 (.docx + .png + .zip)
+          </GlassActionButton>
         </div>
+
         {state.last_export_dir && (
-          <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
+          <div className="text-[12.5px] text-[var(--muted-foreground)]">
             最近保存目录：<code>{state.last_export_dir}</code>
           </div>
         )}

@@ -38,6 +38,37 @@ fn open_in_explorer(path: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+fn window_start_dragging(window: tauri::Window) {
+    let _ = window.start_dragging();
+}
+
+#[tauri::command]
+fn window_minimize(window: tauri::Window) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn window_toggle_maximize(window: tauri::Window) -> bool {
+    let maximized = window.is_maximized().unwrap_or(false);
+    if maximized {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+    window.is_maximized().unwrap_or(!maximized)
+}
+
+#[tauri::command]
+fn window_is_maximized(window: tauri::Window) -> bool {
+    window.is_maximized().unwrap_or(false)
+}
+
+#[tauri::command]
+fn window_close(window: tauri::Window) {
+    let _ = window.close();
+}
+
 fn find_free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .map(|l| l.local_addr().map(|a| a.port()).unwrap_or(18765))
@@ -126,7 +157,15 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .manage(backend_state)
-        .invoke_handler(tauri::generate_handler![get_backend_url, open_in_explorer])
+        .invoke_handler(tauri::generate_handler![
+            get_backend_url,
+            open_in_explorer,
+            window_start_dragging,
+            window_minimize,
+            window_toggle_maximize,
+            window_is_maximized,
+            window_close
+        ])
         .build(tauri::generate_context!())
         .expect("构建 Tauri 应用失败");
 

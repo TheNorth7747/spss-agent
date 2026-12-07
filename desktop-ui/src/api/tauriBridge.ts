@@ -60,3 +60,48 @@ export async function openPathInSystem(targetPath: string): Promise<void> {
     throw new Error(err.detail || "打开路径失败");
   }
 }
+
+export async function startWindowDragging(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await window.__TAURI_INTERNALS__!.invoke("window_start_dragging");
+  } catch {
+    // ignore outside desktop window
+  }
+}
+
+export async function minimizeWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await window.__TAURI_INTERNALS__!.invoke("window_minimize");
+  } catch {
+    // ignore
+  }
+}
+
+export async function toggleMaximizeWindow(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  try {
+    return await window.__TAURI_INTERNALS__!.invoke<boolean>("window_toggle_maximize");
+  } catch {
+    return false;
+  }
+}
+
+export async function isWindowMaximized(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  try {
+    return await window.__TAURI_INTERNALS__!.invoke<boolean>("window_is_maximized");
+  } catch {
+    return false;
+  }
+}
+
+export async function closeWindow(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await window.__TAURI_INTERNALS__!.invoke("window_close");
+  } catch {
+    // ignore
+  }
+}

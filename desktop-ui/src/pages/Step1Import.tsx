@@ -3,6 +3,19 @@ import { ChevronDown, ChevronRight, Edit2, FileSpreadsheet, Plus, RefreshCw, Spa
 import { apiClient } from "../api/client";
 import type { ScaleDimensionConfig, SessionStateSnapshot, VariableMapping } from "../api/types";
 import { DimensionModal } from "../components/DimensionModal";
+import {
+  GlassActionButton,
+  GlassButton,
+} from "@/components/liquid-glass";
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 interface Props {
   state: SessionStateSnapshot;
@@ -101,8 +114,8 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
     if (!editingValCol) return;
     const parsed = parseValLabelsInput(valLabelsDraft);
     await handleMappingChange(editingValCol.spss_name, { value_labels: parsed });
-    setEditingValCol(null);
     notify(`已更新「${editingValCol.spss_name}」的值标签`);
+    setEditingValCol(null);
   };
 
   const handleSaveDim = async (dim: ScaleDimensionConfig) => {
@@ -129,6 +142,7 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
       notify(`AI 已自动识别 ${next.dimensions.length} 个量表维度与反向题`);
     } catch (e: unknown) {
       notify(e instanceof Error ? e.message : "AI 识别失败", true);
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -140,18 +154,18 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
         ref={fileRef}
         type="file"
         accept=".xlsx,.xls,.csv,.sav"
-        style={{ display: "none" }}
+        className="hidden"
         onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) handleFile(f);
+          if (f) void handleFile(f);
           e.target.value = "";
         }}
       />
 
       {!state.dataset ? (
-        <div className="card" style={{ padding: 28 }}>
+        <div className="lg-panel lg-fine-grid relative isolate p-8">
           <div
-            className={`dropzone ${dragOver ? "drag-over" : ""}`}
+            className={`lg-dropzone ${dragOver ? "drag-over" : ""}`}
             onClick={() => fileRef.current?.click()}
             onDragOver={(e) => {
               e.preventDefault();
@@ -162,50 +176,72 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
               e.preventDefault();
               setDragOver(false);
               const f = e.dataTransfer.files?.[0];
-              if (f) handleFile(f);
+              if (f) void handleFile(f);
             }}
           >
-            <Upload size={32} color="#1d4ed8" />
-            <div style={{ fontWeight: 700, fontSize: 15.5, color: "#1e3a8a", marginTop: 10 }}>
+            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[var(--brand-soft)] text-[var(--brand)]">
+              <Upload className="size-6" />
+            </div>
+            <div className="mt-3 text-[15.5px] font-semibold text-[var(--foreground)]">
               将问卷文件（.xlsx / .csv / .sav）拖拽到此处，或点击选择本地文件
             </div>
-            <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 6 }}>
+            <div className="mt-1.5 text-[12.5px] text-[var(--muted-foreground)]">
               系统会自动识别作答时长、人口学分组、测谎题与量表题项，不占用 Q1 题号并自动转换李克特中文选项
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11.5px] text-[var(--muted-foreground)]">
+              <span className="reason-pill">.xlsx / .xls Excel 问卷</span>
+              <span className="reason-pill">.csv 导出表</span>
+              <span className="reason-pill">.sav SPSS 原生数据</span>
             </div>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
-            <button className="btn btn-ghost" onClick={handleLoadDemo} disabled={busy}>
-              <Sparkles size={14} /> 暂时没有数据？体验内置教育心理学示例问卷
-            </button>
+          <div className="mt-5 flex justify-center">
+            <GlassButton
+              size="sm"
+              material="clear"
+              icon={<Sparkles />}
+              iconPosition="start"
+              disabled={busy}
+              onClick={handleLoadDemo}
+            >
+              暂时没有数据？体验内置教育心理学示例问卷
+            </GlassButton>
           </div>
         </div>
       ) : (
         <>
-          {/* 已导入状态：折叠为一行紧凑文件信息条 */}
-          <div className="banner info" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <FileSpreadsheet size={18} />
+          {/* 已导入状态：紧凑信息条 */}
+          <div className="lg-banner info flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <FileSpreadsheet className="size-4.5 shrink-0" />
               <span>
                 已导入文件：<strong>{state.dataset.file_name}</strong>（共{" "}
                 <strong>{state.dataset.preview.total_rows}</strong> 份问卷，{" "}
                 <strong>{state.dataset.preview.total_cols}</strong> 个字段）
               </span>
             </div>
-            <button className="btn" onClick={() => fileRef.current?.click()} disabled={busy}>
-              <RefreshCw size={13} /> 更换文件
-            </button>
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+              icon={<RefreshCw />}
+              iconPosition="start"
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+            >
+              更换文件
+            </GlassButton>
           </div>
 
           {/* 卡片 1：问卷字段与类型确认 */}
-          <div className="card">
-            <div className="card-title">
+          <div className="lg-panel">
+            <div className="lg-panel-title">
               <span>① 问卷字段识别与测量尺度确认</span>
-              <span style={{ fontSize: 12, fontWeight: 400, color: "var(--muted)" }}>
+              <span className="text-[12px] font-normal text-[var(--muted-foreground)]">
                 可直接修改字段角色、测量尺度或点击补充组别值标签（如 1=对照班, 2=实验班）
               </span>
             </div>
-            <div className="table-wrap" style={{ maxHeight: 270 }}>
+            <div className="lg-table-wrap max-h-[270px]">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -223,11 +259,10 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
                       <td>{m.original_name}</td>
                       <td>
                         <select
-                          className="select"
-                          style={{ padding: "3px 6px", fontSize: 12 }}
+                          className="lg-select !py-1 !px-2 !text-[12px]"
                           value={m.role || "item"}
                           onChange={(e) =>
-                            handleMappingChange(m.spss_name, {
+                            void handleMappingChange(m.spss_name, {
                               role: e.target.value as VariableMapping["role"],
                             })
                           }
@@ -241,11 +276,10 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
                       </td>
                       <td>
                         <select
-                          className="select"
-                          style={{ padding: "3px 6px", fontSize: 12 }}
+                          className="lg-select !py-1 !px-2 !text-[12px]"
                           value={m.measure}
                           onChange={(e) =>
-                            handleMappingChange(m.spss_name, {
+                            void handleMappingChange(m.spss_name, {
                               measure: e.target.value as VariableMapping["measure"],
                             })
                           }
@@ -257,8 +291,8 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
                       </td>
                       <td>
                         <button
-                          className="btn btn-ghost"
-                          style={{ padding: "2px 8px", fontSize: 12, color: "#1d4ed8" }}
+                          type="button"
+                          className="cursor-pointer rounded-md border-0 bg-transparent px-2 py-1 text-[12px] font-medium text-[var(--brand)] hover:bg-[var(--brand-soft)]"
                           onClick={() => openValLabelEditor(m)}
                         >
                           {formatValLabelsSummary(m.value_labels) || "+ 补充值标签"}
@@ -272,26 +306,41 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
           </div>
 
           {/* 卡片 2：量表维度与反向计分设置 */}
-          <div className="card">
-            <div className="card-title">
+          <div className="lg-panel">
+            <div className="lg-panel-title">
               <span>② 量表维度与反向计分设置</span>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="btn btn-primary" onClick={handleAiParse} disabled={busy}>
-                  <Sparkles size={14} /> {busy ? "AI 识别中..." : "AI 根据当前题干自动划分维度与反向题"}
-                </button>
-                <button
-                  className="btn"
+              <div className="flex flex-wrap items-center gap-4">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                  icon={<Plus />}
+                  iconPosition="start"
                   onClick={() => {
                     setEditingDimIdx(null);
                     setModalOpen(true);
                   }}
                 >
-                  <Plus size={14} /> 手动新建维度
-                </button>
+                  手动新建维度
+                </GlassButton>
+                <GlassActionButton
+                  aria-label="AI 自动划分维度与反向题"
+                  size="sm"
+                  material="tinted"
+                  className="bg-[#0a6cff] text-white"
+                  icon={<Sparkles className="size-3.5" />}
+                  pendingLabel="AI 识别中"
+                  successLabel="已划分维度"
+                  resetAfter={2200}
+                  disabled={busy}
+                  onAction={handleAiParse}
+                >
+                  AI 自动划分维度与反向题
+                </GlassActionButton>
               </div>
             </div>
 
-            <div className="table-wrap" style={{ maxHeight: 210 }}>
+            <div className="lg-table-wrap max-h-[210px]">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -306,7 +355,7 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
                 <tbody>
                   {state.dimensions.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ color: "var(--muted)", textAlign: "center", padding: 16 }}>
+                      <td colSpan={6} className="!py-5 text-center text-[var(--muted-foreground)]">
                         尚未配置量表维度。可点击上方【AI 自动划分维度与反向题】或【手动新建维度】。
                       </td>
                     </tr>
@@ -319,23 +368,26 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
                         <td>{d.reverse_items.join(", ") || "无"}</td>
                         <td>{d.min_val}-{d.max_val} ({d.aggregation === "mean" ? "均分" : "总分"})</td>
                         <td>
-                          <div style={{ display: "flex", gap: 6 }}>
+                          <div className="flex items-center gap-2">
                             <button
-                              className="btn"
-                              style={{ padding: "3px 8px", fontSize: 12 }}
+                              type="button"
+                              className="lg-row-btn"
                               onClick={() => {
                                 setEditingDimIdx(idx);
                                 setModalOpen(true);
                               }}
                             >
-                              <Edit2 size={12} /> 编辑
+                              <Edit2 className="size-3" />
+                              <span>编辑</span>
                             </button>
                             <button
-                              className="btn"
-                              style={{ padding: "3px 8px", fontSize: 12, color: "var(--danger)" }}
-                              onClick={() => handleDeleteDim(idx)}
+                              type="button"
+                              aria-label="删除维度"
+                              className="lg-row-btn lg-row-btn-danger"
+                              onClick={() => void handleDeleteDim(idx)}
                             >
-                              <Trash2 size={12} /> 删除
+                              <Trash2 className="size-3" />
+                              <span>删除</span>
                             </button>
                           </div>
                         </td>
@@ -346,19 +398,18 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
               </table>
             </div>
 
-            <div style={{ marginTop: 10 }}>
+            <div className="mt-3">
               <button
-                className="btn btn-ghost"
-                style={{ padding: "4px 6px", fontSize: 12.5 }}
+                type="button"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border-0 bg-transparent px-1.5 py-1 text-[12.5px] font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
                 onClick={() => setShowAiNote((s) => !s)}
               >
-                {showAiNote ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                {showAiNote ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
                 <span>补充说明（可选：当题干未写明维度归属时可在此粘贴说明）</span>
               </button>
               {showAiNote && (
                 <textarea
-                  className="textarea"
-                  style={{ marginTop: 6 }}
+                  className="lg-textarea mt-2"
                   rows={2}
                   value={aiDesc}
                   placeholder="例如：Q1-Q4 为学习动机（Q3 反向），Q5-Q7 为自我效能感..."
@@ -378,26 +429,39 @@ export const Step1Import: React.FC<Props> = ({ state, onStateChange, notify }) =
         onSave={handleSaveDim}
       />
 
-      {editingValCol && (
-        <div className="modal-backdrop" onClick={() => setEditingValCol(null)}>
-          <div className="modal" style={{ width: 460 }} onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ margin: "0 0 8px" }}>编辑值标签：{editingValCol.original_name}</h3>
-            <p style={{ margin: "0 0 10px", fontSize: 12.5, color: "var(--muted)" }}>
-              请使用“编码=标签”并用逗号分隔，例如：<code>1=对照班, 2=实验班</code>（将同步写入 SPSS VALUE LABELS 语法）
-            </p>
-            <input
-              className="input"
-              value={valLabelsDraft}
-              placeholder="1=男, 2=女"
-              onChange={(e) => setValLabelsDraft(e.target.value)}
-            />
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 14 }}>
-              <button className="btn" onClick={() => setEditingValCol(null)}>取消</button>
-              <button className="btn btn-primary" onClick={saveValLabelEditor}>保存值标签</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <GlassDialog
+        open={Boolean(editingValCol)}
+        onOpenChange={(open) => {
+          if (!open) setEditingValCol(null);
+        }}
+      >
+        <GlassDialogContent>
+          <GlassDialogTitle>
+            编辑值标签：{editingValCol?.original_name}
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            请使用“编码=标签”并用逗号分隔，例如：1=对照班, 2=实验班（将同步写入 SPSS VALUE LABELS 语法）
+          </GlassDialogDescription>
+          <GlassInput
+            size="sm"
+            clearLabel="清空"
+            value={valLabelsDraft}
+            placeholder="1=男, 2=女"
+            onValueChange={setValLabelsDraft}
+          />
+          <GlassDialogFooter>
+            <GlassDialogClose variant="quiet">取消</GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              onClick={() => {
+                void saveValLabelEditor();
+              }}
+            >
+              保存值标签
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </>
   );
 };

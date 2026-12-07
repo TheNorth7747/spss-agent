@@ -13,6 +13,7 @@ from src.core.data_loader import LoadedDataset
 from src.core.spss_runner import SPSSRunResult
 from src.llm.prompts import DualPerspectiveInterpretation
 from src.schemas.analysis import AnalysisPipelineConfig
+from src.schemas.charts import ChartSpec
 from src.schemas.cleaning import (
     CleaningRuleConfig,
     CleaningSummary,
@@ -89,6 +90,8 @@ class LocalSessionManager:
         self.last_export_dir: Optional[Path] = None
         self.export_artifacts: dict[str, Path] = {}
         self.preview_plots: dict[int, Path] = {}
+        self.charts: list[ChartSpec] = []
+        self.chart_files: dict[str, Path] = {}
 
     @property
     def lock(self) -> threading.RLock:
@@ -120,6 +123,8 @@ class LocalSessionManager:
             self.last_export_dir = None
             self.export_artifacts = {}
             self.preview_plots = {}
+            self.charts = []
+            self.chart_files = {}
 
     def reset_downstream(self, from_step: int, track_stale: bool = True) -> None:
         """修改前置步骤时清理过期下游状态，并精确记录曾已完成但现已过期的步骤号。"""
@@ -157,6 +162,8 @@ class LocalSessionManager:
                 self.last_export_dir = None
                 self.export_artifacts = {}
                 self.preview_plots = {}
+                self.charts = []
+                self.chart_files = {}
 
             self.stale_steps = sorted(s for s in new_stale if s > from_step)
 
@@ -229,4 +236,5 @@ class LocalSessionManager:
                 "interpretation_unmatched": self.interpretation_unmatched,
                 "last_export_dir": str(self.last_export_dir) if self.last_export_dir else None,
                 "export_artifacts": {k: str(v) for k, v in self.export_artifacts.items()},
+                "charts": [c.model_dump(mode="json") for c in self.charts],
             }

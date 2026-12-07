@@ -3,7 +3,8 @@
 * ------------------------------------------------------------------------------.
 {% if categorical_vars %}
 FREQUENCIES VARIABLES={{ categorical_vars | join(' ') }}
-  /ORDER=ANALYSIS.
+{% if include_spss_charts %}  /BARCHART FREQ
+{% endif %}  /ORDER=ANALYSIS.
 {% endif %}
 {% if continuous_vars %}
 DESCRIPTIVES VARIABLES={{ continuous_vars | join(' ') }}

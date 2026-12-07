@@ -137,3 +137,7 @@ class AnalysisPipelineConfig(BaseModel):
     correlations: list[CorrelationConfig] = Field(default_factory=list)
     regressions: list[RegressionConfig] = Field(default_factory=list)
     mediations: list[MediationConfig] = Field(default_factory=list)
+    include_spss_charts: bool = Field(
+        default=False,
+        description="是否在 SPSS 语法中同步生成原生统计图表（保留于 .spv）",
+    )

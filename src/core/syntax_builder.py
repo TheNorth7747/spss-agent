@@ -254,15 +254,24 @@ class SyntaxBuilder:
             dimensions=rules.dimensions,
         ).strip()
 
-    def render_descriptives(self, config: DescriptivesConfig) -> str:
+    def render_descriptives(
+        self,
+        config: DescriptivesConfig,
+        include_spss_charts: bool = False,
+    ) -> str:
         """渲染样本表征（FREQUENCIES + DESCRIPTIVES）语法。"""
         tmpl = self.env.get_template("descriptives.sps.j2")
         return tmpl.render(
             categorical_vars=config.categorical_vars,
             continuous_vars=config.continuous_vars,
+            include_spss_charts=include_spss_charts,
         ).strip()
 
-    def render_difference(self, config: DifferenceConfig) -> str:
+    def render_difference(
+        self,
+        config: DifferenceConfig,
+        include_spss_charts: bool = False,
+    ) -> str:
         """渲染差异检验（独立t / 配对t / 单因素ANOVA / ANCOVA）语法。"""
         paired_left = [p[0] for p in config.paired_vars]
         paired_right = [p[1] for p in config.paired_vars]
@@ -276,6 +285,7 @@ class SyntaxBuilder:
             paired_right=paired_right,
             covariates=config.covariates,
             posthoc=config.posthoc,
+            include_spss_charts=include_spss_charts,
         ).strip()
 
     def render_correlation(self, config: CorrelationConfig) -> str:
@@ -353,12 +363,19 @@ class SyntaxBuilder:
             self.render_cleaning(pipeline.cleaning) if pipeline.cleaning else ""
         )
         descriptives_block = (
-            self.render_descriptives(pipeline.descriptives)
+            self.render_descriptives(
+                pipeline.descriptives,
+                include_spss_charts=pipeline.include_spss_charts,
+            )
             if pipeline.descriptives
             else ""
         )
         difference_blocks = [
-            self.render_difference(diff) for diff in pipeline.differences
+            self.render_difference(
+                diff,
+                include_spss_charts=pipeline.include_spss_charts,
+            )
+            for diff in pipeline.differences
         ]
         correlation_blocks = [
             self.render_correlation(corr) for corr in pipeline.correlations

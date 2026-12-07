@@ -3,6 +3,9 @@ import { ChevronDown, ChevronRight, Code2, Plus, Sparkles, Trash2, Wrench } from
 import { apiClient } from "../api/client";
 import type { AnalysisPipelineConfig, SessionStateSnapshot } from "../api/types";
 import { formatVarLabel } from "../utils/varLabel";
+import { GlassActionButton, GlassButton, GlassTabs } from "@/components/liquid-glass";
+import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
 
 interface Props {
   state: SessionStateSnapshot;
@@ -57,6 +60,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
   const [medXType, setMedXType] = useState<"continuous" | "binary" | "multicategorical">("continuous");
   const [medStd, setMedStd] = useState(false);
   const [medBoot, setMedBoot] = useState(5000);
+  const [includeSpssCharts, setIncludeSpssCharts] = useState(false);
 
   // 变量优先排序：合成维度 -> 分组/前后测总分 -> 元信息/单题
   const { priorityCols, rawItemCols, nominalCols, continuousCols } = useMemo(() => {
@@ -92,7 +96,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
 
   const orderedCols = useMemo(() => [...priorityCols, ...rawItemCols], [priorityCols, rawItemCols]);
 
-  // 当已有 pipeline_config 时自动同步回表单；否则按字段角色智能预选（绝不把 Duration 绑成默认自变量）
+  // 当已有 pipeline_config 时自动同步回表单；否则按字段角色智能预选
   useEffect(() => {
     const cfg = state.pipeline_config;
     if (cfg) {
@@ -139,10 +143,10 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
         setMedM([]);
         setMedCovs([]);
       }
+      setIncludeSpssCharts(Boolean(cfg.include_spss_charts));
       return;
     }
 
-    // 仅在尚未配置时智能初始化默认下拉
     if (!diffGroup && nominalCols.length > 0) {
       setDiffGroup(nominalCols[0]);
     }
@@ -194,29 +198,28 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
   ].filter(Boolean) as string[];
 
   const renderVarChecklist = (selected: string[], onToggle: (col: string) => void) => (
-    <div className="checklist">
+    <div className="lg-checklist">
       {priorityCols.map((c) => (
-        <label className="check-item" key={`p-${c}`}>
+        <label className="lg-check-item" key={`p-${c}`}>
           <input type="checkbox" checked={selected.includes(c)} onChange={() => onToggle(c)} />
           <span><strong>{formatVarLabel(c, mappings, dimensions)}</strong></span>
         </label>
       ))}
       {rawItemCols.length > 0 && (
-        <div style={{ marginTop: 4, borderTop: "1px dashed #e2e8f0", paddingTop: 4 }}>
+        <div className="mt-1 border-t border-dashed border-[var(--border)] pt-1">
           <button
             type="button"
-            className="btn btn-ghost"
-            style={{ padding: "2px 4px", fontSize: 11.5 }}
+            className="inline-flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-1 py-0.5 text-[11.5px] text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
             onClick={() => setShowRawItems((s) => !s)}
           >
-            {showRawItems ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            {showRawItems ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
             <span>原始单题与元信息字段 ({rawItemCols.length})</span>
           </button>
           {showRawItems &&
             rawItemCols.map((c) => (
-              <label className="check-item" key={`r-${c}`}>
+              <label className="lg-check-item" key={`r-${c}`}>
                 <input type="checkbox" checked={selected.includes(c)} onChange={() => onToggle(c)} />
-                <span style={{ color: "#475569" }}>{formatVarLabel(c, mappings, dimensions)}</span>
+                <span className="text-[var(--muted-foreground)]">{formatVarLabel(c, mappings, dimensions)}</span>
               </label>
             ))}
         </div>
@@ -227,7 +230,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
   const handleCompile = async () => {
     if (readyModulesSummary.length === 0) {
       notify("请至少完整配置一项统计分析模块", true);
-      return;
+      throw new Error("未配置统计分析模块");
     }
 
     const payload: AnalysisPipelineConfig = {
@@ -263,6 +266,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
             },
           ]
         : [],
+      include_spss_charts: includeSpssCharts,
     };
 
     setBusy(true);
@@ -272,6 +276,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
       notify(`分析方案编译成功（共包含 ${readyModulesSummary.join("、")}）`);
     } catch (e: unknown) {
       notify(e instanceof Error ? e.message : "编译失败", true);
+      throw e;
     } finally {
       setBusy(false);
     }
@@ -299,55 +304,70 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
 
   return (
     <>
-      <div className="card">
-        <div className="card-title">🤖 用大白话告诉 AI 您想做什么分析（可选）</div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <input
-            className="input"
+      <div className="lg-panel">
+        <div className="lg-panel-title">🤖 用大白话告诉 AI 您想做什么分析（可选）</div>
+        <div className="flex items-center gap-3">
+          <GlassInput
+            size="sm"
+            className="flex-1"
+            clearLabel="清空"
             value={nlReq}
             placeholder="例如：统计性别和组别分布，比较实验班与对照班后测差异（控制前测），并检验学习动机通过自我效能感对心理健康的中介效应"
-            onChange={(e) => setNlReq(e.target.value)}
+            onValueChange={setNlReq}
           />
-          <button className="btn" onClick={handleAiPlan} disabled={busy}>
-            <Sparkles size={14} /> AI 自动规划
-          </button>
+          <GlassButton
+            size="sm"
+            material="tinted"
+            className="shrink-0 bg-neutral-900 text-white dark:bg-white dark:text-neutral-950"
+            icon={<Sparkles />}
+            iconPosition="start"
+            disabled={busy}
+            onClick={handleAiPlan}
+          >
+            AI 自动规划
+          </GlassButton>
         </div>
         {aiSyncedMsg && (
-          <div className="banner info" style={{ marginTop: 10, padding: "8px 12px", fontSize: 12.5 }}>
+          <div className="lg-banner info mt-3 !py-2 !px-3 text-[12.5px]">
             ✨ AI 已为您勾选下方分析模块，您可以在各选项卡中核对或微调后重新点击【生成分析方案】。
           </div>
         )}
       </div>
 
-      <div className="card">
-        <div className="tabs">
-          <button className={`tab-btn ${tab === "desc" ? "active" : ""}`} onClick={() => setTab("desc")}>
-            1. 样本表征 {descReady && <span className="tab-dot" />}
-          </button>
-          <button className={`tab-btn ${tab === "diff" ? "active" : ""}`} onClick={() => setTab("diff")}>
-            2. 差异检验 {diffReady && <span className="tab-dot" />}
-          </button>
-          <button className={`tab-btn ${tab === "corr" ? "active" : ""}`} onClick={() => setTab("corr")}>
-            3. 相关分析 {corrReady && <span className="tab-dot" />}
-          </button>
-          <button className={`tab-btn ${tab === "reg" ? "active" : ""}`} onClick={() => setTab("reg")}>
-            4. 分层回归 {regReady && <span className="tab-dot" />}
-          </button>
-          <button className={`tab-btn ${tab === "med" ? "active" : ""}`} onClick={() => setTab("med")}>
-            5. 中介效应 {medReady && <span className="tab-dot" />}
-          </button>
+      <div className="lg-panel flex flex-col gap-3.5">
+        <div className="overflow-x-auto pb-0.5">
+          <GlassTabs
+            size="sm"
+            aria-label="统计分析模块"
+            value={tab}
+            onValueChange={setTab}
+            options={[
+              { value: "desc", label: <span className="inline-flex items-center gap-1.5">1. 样本表征 {descReady && <span className="tab-dot" />}</span> },
+              { value: "diff", label: <span className="inline-flex items-center gap-1.5">2. 差异检验 {diffReady && <span className="tab-dot" />}</span> },
+              { value: "corr", label: <span className="inline-flex items-center gap-1.5">3. 相关分析 {corrReady && <span className="tab-dot" />}</span> },
+              { value: "reg", label: <span className="inline-flex items-center gap-1.5">4. 分层回归 {regReady && <span className="tab-dot" />}</span> },
+              { value: "med", label: <span className="inline-flex items-center gap-1.5">5. 中介效应 {medReady && <span className="tab-dot" />}</span> },
+            ]}
+          />
         </div>
 
         {/* Tab 1: 样本表征 */}
         {tab === "desc" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>勾选变量即自动纳入样本描述统计表</span>
-              <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => { setCatVars([]); setContVars([]); }}>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] text-[var(--muted-foreground)]">勾选变量即自动纳入样本描述统计表</span>
+              <GlassButton
+                size="sm"
+                material="clear"
+                onClick={() => {
+                  setCatVars([]);
+                  setContVars([]);
+                }}
+              >
                 清空本项配置
-              </button>
+              </GlassButton>
             </div>
-            <div className="grid-2">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               <div>
                 <label className="field-label">分类人口学变量（计算人数与百分比）</label>
                 {renderVarChecklist(catVars, (c) => setCatVars((p) => toggleInList(p, c)))}
@@ -362,23 +382,27 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
 
         {/* Tab 2: 差异检验 */}
         {tab === "diff" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>选择检验方法与对应变量后自动启用</span>
-              <button
-                className="btn btn-ghost"
-                style={{ fontSize: 12 }}
-                onClick={() => { setDiffDeps([]); setDiffCovs([]); setPairedPairs([]); }}
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] text-[var(--muted-foreground)]">选择检验方法与对应变量后自动启用</span>
+              <GlassButton
+                size="sm"
+                material="clear"
+                onClick={() => {
+                  setDiffDeps([]);
+                  setDiffCovs([]);
+                  setPairedPairs([]);
+                }}
               >
                 清空本项配置
-              </button>
+              </GlassButton>
             </div>
 
-            <div className="grid-2">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               <div>
                 <label className="field-label">检验方法</label>
                 <select
-                  className="select"
+                  className="lg-select"
                   value={diffType}
                   onChange={(e) => setDiffType(e.target.value as typeof diffType)}
                 >
@@ -391,7 +415,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
               {diffType !== "paired_t" && (
                 <div>
                   <label className="field-label">分组变量（优先显示分类变量）</label>
-                  <select className="select" value={diffGroup} onChange={(e) => setDiffGroup(e.target.value)}>
+                  <select className="lg-select" value={diffGroup} onChange={(e) => setDiffGroup(e.target.value)}>
                     <option value="">请选择分组变量...</option>
                     {orderedCols.map((c) => (
                       <option key={c} value={c}>{formatVarLabel(c, mappings, dimensions)}</option>
@@ -402,13 +426,12 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
             </div>
 
             {diffType === "independent_t" && diffGroup && (
-              <div className="banner info" style={{ padding: "8px 12px", fontSize: 12.5, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <div className="lg-banner info flex flex-wrap items-center gap-3 !py-2 !px-3 text-[12.5px]">
                 <span>对比分组编码确认：</span>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <label className="inline-flex items-center gap-1.5">
                   组 1 编码：
                   <input
-                    className="input"
-                    style={{ width: 70, padding: "3px 6px" }}
+                    className="lg-input !w-[74px] !py-1 !px-2"
                     type="number"
                     value={groupVal1}
                     onChange={(e) => setGroupVal1(Number(e.target.value))}
@@ -416,11 +439,10 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
                   {diffGroupMap?.value_labels?.[String(groupVal1)] && `(${diffGroupMap.value_labels[String(groupVal1)]})`}
                 </label>
                 <span>vs</span>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <label className="inline-flex items-center gap-1.5">
                   组 2 编码：
                   <input
-                    className="input"
-                    style={{ width: 70, padding: "3px 6px" }}
+                    className="lg-input !w-[74px] !py-1 !px-2"
                     type="number"
                     value={groupVal2}
                     onChange={(e) => setGroupVal2(Number(e.target.value))}
@@ -431,41 +453,44 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
             )}
 
             {diffType === "paired_t" ? (
-              <div className="card" style={{ background: "#f8fafc", padding: 12 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-end" }}>
-                  <div style={{ flex: 1 }}>
+              <div className="lg-panel-subtle">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="min-w-[180px] flex-1">
                     <label className="field-label">前测变量</label>
-                    <select className="select" value={pairedLeft} onChange={(e) => setPairedLeft(e.target.value)}>
+                    <select className="lg-select" value={pairedLeft} onChange={(e) => setPairedLeft(e.target.value)}>
                       <option value="">请选择...</option>
                       {orderedCols.map((c) => <option key={c} value={c}>{formatVarLabel(c, mappings, dimensions)}</option>)}
                     </select>
                   </div>
-                  <div style={{ flex: 1 }}>
+                  <div className="min-w-[180px] flex-1">
                     <label className="field-label">后测变量</label>
-                    <select className="select" value={pairedRight} onChange={(e) => setPairedRight(e.target.value)}>
+                    <select className="lg-select" value={pairedRight} onChange={(e) => setPairedRight(e.target.value)}>
                       <option value="">请选择...</option>
                       {orderedCols.map((c) => <option key={c} value={c}>{formatVarLabel(c, mappings, dimensions)}</option>)}
                     </select>
                   </div>
-                  <button
-                    className="btn btn-primary"
+                  <GlassButton
+                    size="sm"
+                    material="tinted"
+                    className="bg-[#0a6cff] text-white"
+                    icon={<Plus />}
+                    iconPosition="start"
                     onClick={() => {
                       if (pairedLeft && pairedRight && pairedLeft !== pairedRight) {
                         setPairedPairs([...pairedPairs, [pairedLeft, pairedRight]]);
                       }
                     }}
                   >
-                    <Plus size={14} /> 添加配对
-                  </button>
+                    添加配对
+                  </GlassButton>
                 </div>
                 {pairedPairs.length > 0 && (
-                  <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <div className="mt-3 flex flex-wrap gap-2">
                     {pairedPairs.map(([l, r], idx) => (
                       <span key={idx} className="reason-pill">
                         {formatVarLabel(l, mappings, dimensions)} ↔ {formatVarLabel(r, mappings, dimensions)}
                         <Trash2
-                          size={12}
-                          style={{ cursor: "pointer", color: "var(--danger)" }}
+                          className="size-3 cursor-pointer text-[var(--danger)]"
                           onClick={() => setPairedPairs(pairedPairs.filter((_, i) => i !== idx))}
                         />
                       </span>
@@ -474,7 +499,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
                 )}
               </div>
             ) : (
-              <div className="grid-2">
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                 <div>
                   <label className="field-label">因变量（多选）</label>
                   {renderVarChecklist(diffDeps, (c) => setDiffDeps((p) => toggleInList(p, c)))}
@@ -492,16 +517,16 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
 
         {/* Tab 3: 相关分析 */}
         {tab === "corr" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>至少勾选 2 个核心变量即自动生成相关矩阵</span>
-              <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => setCorrVars([])}>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] text-[var(--muted-foreground)]">至少勾选 2 个核心变量即自动生成相关矩阵</span>
+              <GlassButton size="sm" material="clear" onClick={() => setCorrVars([])}>
                 清空本项配置
-              </button>
+              </GlassButton>
             </div>
             <div>
               <label className="field-label">相关计算方法</label>
-              <select className="select" value={corrMethod} onChange={(e) => setCorrMethod(e.target.value as "pearson" | "spearman")}>
+              <select className="lg-select" value={corrMethod} onChange={(e) => setCorrMethod(e.target.value as "pearson" | "spearman")}>
                 <option value="pearson">Pearson 相关（正态连续变量推荐）</option>
                 <option value="spearman">Spearman 秩相关（非正态/等级变量）</option>
               </select>
@@ -515,45 +540,49 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
 
         {/* Tab 4: 多层回归 */}
         {tab === "reg" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>支持多层嵌套回归（自动计算 R²、ΔR²、β 与 VIF 共线性诊断）</span>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button
-                  className="btn"
-                  style={{ fontSize: 12, padding: "4px 10px" }}
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12.5px] text-[var(--muted-foreground)]">支持多层嵌套回归（自动计算 R²、ΔR²、β 与 VIF 共线性诊断）</span>
+              <div className="flex items-center gap-2">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                  icon={<Plus />}
+                  iconPosition="start"
                   onClick={() => setRegBlocks([...regBlocks, []])}
                 >
-                  <Plus size={13} /> 添加新层级
-                </button>
-                <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => setRegBlocks([[], []])}>
+                  添加新层级
+                </GlassButton>
+                <GlassButton size="sm" material="clear" onClick={() => setRegBlocks([[], []])}>
                   清空本项配置
-                </button>
+                </GlassButton>
               </div>
             </div>
             <div>
               <label className="field-label">因变量 Y</label>
-              <select className="select" value={regDep} onChange={(e) => setRegDep(e.target.value)}>
+              <select className="lg-select" value={regDep} onChange={(e) => setRegDep(e.target.value)}>
                 <option value="">请选择因变量...</option>
                 {orderedCols.map((c) => (
                   <option key={c} value={c}>{formatVarLabel(c, mappings, dimensions)}</option>
                 ))}
               </select>
             </div>
-            <div className="grid-2">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               {regBlocks.map((blk, bIdx) => (
-                <div key={bIdx} className="card" style={{ background: "#f8fafc", padding: 12 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                    <strong style={{ fontSize: 13 }}>
+                <div key={bIdx} className="lg-panel-subtle">
+                  <div className="mb-2 flex items-center justify-between">
+                    <strong className="text-[13px]">
                       第 {bIdx + 1} 层{bIdx === 0 ? "（如控制变量）" : bIdx === 1 ? "（核心预测变量）" : ""}
                     </strong>
                     {regBlocks.length > 1 && (
                       <button
-                        className="btn btn-ghost"
-                        style={{ padding: "2px 6px", color: "var(--danger)" }}
+                        type="button"
+                        className="cursor-pointer rounded border-0 bg-transparent p-1 text-[var(--danger)] hover:bg-[var(--danger-bg)]"
                         onClick={() => setRegBlocks(regBlocks.filter((_, i) => i !== bIdx))}
+                        aria-label={`删除第 ${bIdx + 1} 层`}
                       >
-                        <Trash2 size={12} />
+                        <Trash2 className="size-3.5" />
                       </button>
                     )}
                   </div>
@@ -568,42 +597,45 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
 
         {/* Tab 5: 中介效应 */}
         {tab === "med" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>选定 X、M（搭桥变量）和 Y 即自动启用（温忠麟三步法 + PROCESS Model 4）</span>
-              <button
-                className="btn btn-ghost"
-                style={{ fontSize: 12 }}
-                onClick={() => { setMedM([]); setMedCovs([]); }}
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] text-[var(--muted-foreground)]">选定 X、M（搭桥变量）和 Y 即自动启用（温忠麟三步法 + PROCESS Model 4）</span>
+              <GlassButton
+                size="sm"
+                material="clear"
+                onClick={() => {
+                  setMedM([]);
+                  setMedCovs([]);
+                }}
               >
                 清空本项配置
-              </button>
+              </GlassButton>
             </div>
-            <div className="grid-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               <div>
                 <label className="field-label">自变量 X</label>
-                <select className="select" value={medX} onChange={(e) => setMedX(e.target.value)}>
+                <select className="lg-select" value={medX} onChange={(e) => setMedX(e.target.value)}>
                   <option value="">请选择...</option>
                   {orderedCols.map((c) => <option key={c} value={c}>{formatVarLabel(c, mappings, dimensions)}</option>)}
                 </select>
               </div>
               <div>
                 <label className="field-label">因变量 Y</label>
-                <select className="select" value={medY} onChange={(e) => setMedY(e.target.value)}>
+                <select className="lg-select" value={medY} onChange={(e) => setMedY(e.target.value)}>
                   <option value="">请选择...</option>
                   {orderedCols.map((c) => <option key={c} value={c}>{formatVarLabel(c, mappings, dimensions)}</option>)}
                 </select>
               </div>
               <div>
                 <label className="field-label">X 类型（多分类自动注入 /mcx=1）</label>
-                <select className="select" value={medXType} onChange={(e) => setMedXType(e.target.value as typeof medXType)}>
+                <select className="lg-select" value={medXType} onChange={(e) => setMedXType(e.target.value as typeof medXType)}>
                   <option value="continuous">连续自变量</option>
                   <option value="binary">二分类自变量</option>
                   <option value="multicategorical">多分类自变量 (/mcx=1)</option>
                 </select>
               </div>
             </div>
-            <div className="grid-2">
+            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
               <div>
                 <label className="field-label">中介变量 M（搭桥变量，支持多选并行中介）</label>
                 {renderVarChecklist(medM, (c) => setMedM((p) => toggleInList(p, c)))}
@@ -613,37 +645,69 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
                 {renderVarChecklist(medCovs, (c) => setMedCovs((p) => toggleInList(p, c)))}
               </div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-              <label className="check-item">
-                <input type="checkbox" checked={medStd} onChange={(e) => setMedStd(e.target.checked)} />
-                <span>标准化连续变量（自动保护分类 X 不被标准化）</span>
-              </label>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="flex flex-wrap items-center gap-6 pt-1">
+              <Switch
+                size="sm"
+                label="标准化连续变量（自动保护分类 X 不被标准化）"
+                checked={medStd}
+                onChange={setMedStd}
+              />
+              <div className="flex items-center gap-2 text-[13px]">
                 <span>Bootstrap 次数：</span>
-                <input className="input" style={{ width: 100 }} type="number" step={500} value={medBoot} onChange={(e) => setMedBoot(Number(e.target.value))} />
+                <input
+                  className="lg-input !w-[100px]"
+                  type="number"
+                  step={500}
+                  value={medBoot}
+                  onChange={(e) => setMedBoot(Number(e.target.value))}
+                />
               </div>
             </div>
           </div>
         )}
       </div>
 
-      <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+      <div className="lg-panel flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div style={{ color: state.oms_balanced ? "var(--success)" : "var(--muted)", fontWeight: 600 }}>
+            <div className={`font-semibold ${state.oms_balanced ? "text-[var(--success)]" : "text-[var(--muted-foreground)]"}`}>
               {state.oms_balanced ? "✅ SPSS 分析方案已编译就绪（OMS 双轨闭合校验通过）" : "配置完成后请点击右侧【生成分析方案】"}
             </div>
-            <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+            <div className="mt-0.5 text-[12px] text-[var(--muted-foreground)]">
               即将编译模块：{readyModulesSummary.length > 0 ? readyModulesSummary.join(" + ") : "尚未配置任何分析模块"}
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <button className="btn" onClick={() => setShowSyntax((s) => !s)}>
-              <Code2 size={14} /> {showSyntax ? "收起语法" : "高级：预览 SPSS 语法"}
-            </button>
-            <button className="btn btn-primary" onClick={handleCompile} disabled={busy || readyModulesSummary.length === 0}>
-              <Wrench size={14} /> {busy ? "编译中..." : "生成分析方案"}
-            </button>
+          <div className="flex flex-wrap items-center gap-4">
+            <Switch
+              size="sm"
+              label="同步在 SPSS (.spv) 中生成原生图表"
+              checked={includeSpssCharts}
+              onChange={setIncludeSpssCharts}
+            />
+            <GlassButton
+              size="sm"
+              material="tinted"
+              className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+              icon={<Code2 />}
+              iconPosition="start"
+              onClick={() => setShowSyntax((s) => !s)}
+            >
+              {showSyntax ? "收起语法" : "预览 SPSS 语法"}
+            </GlassButton>
+            <GlassActionButton
+              aria-label="生成分析方案"
+              size="sm"
+              material="tinted"
+              className="bg-[#0a6cff] text-white"
+              icon={<Wrench className="size-3.5" />}
+              pendingLabel="编译方案中"
+              successLabel="方案已就绪"
+              resetAfter={2200}
+              disabled={busy || readyModulesSummary.length === 0}
+              onAction={handleCompile}
+            >
+              生成分析方案
+            </GlassActionButton>
           </div>
         </div>
         {showSyntax && state.generated_syntax && (
