@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -32,7 +32,12 @@ import {
 } from "./api/tauriBridge";
 import type { AppSettings, LLMProvidersPayload, SessionStateSnapshot } from "./api/types";
 import { SettingsModal } from "./components/SettingsModal";
+import type {
+  PrimaryActionReporter,
+  StepPrimaryAction,
+} from "./components/stepPrimaryAction";
 import {
+  GlassActionButton,
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -138,6 +143,19 @@ export const App: React.FC = () => {
   const [settingsTab, setSettingsTab] = useState<"llm" | "spss">("llm");
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [maximized, setMaximized] = useState(false);
+  const [primaryActions, setPrimaryActions] = useState<
+    Record<number, StepPrimaryAction | null>
+  >({});
+
+  const reporters = useMemo<PrimaryActionReporter[]>(
+    () =>
+      [0, 1, 2, 3, 4].map((i) => (action) => {
+        setPrimaryActions((prev) =>
+          prev[i] === action ? prev : { ...prev, [i]: action }
+        );
+      }),
+    []
+  );
 
   const openSettings = (tab: "llm" | "spss" = "llm") => {
     setSettingsTab(tab);
@@ -198,13 +216,21 @@ export const App: React.FC = () => {
 
   const nextMissingHint = (): string => {
     if (step === 0 && !stepDone[0]) return "请先上传问卷文件或体验示例问卷";
-    if (step === 1 && !stepDone[1]) return "请先点击【开始清洗并做量表体检】";
-    if (step === 2 && !stepDone[2]) return "请先配置至少一项分析并点击【生成分析方案】";
+    if (step === 1 && !stepDone[1]) return "请先点击右侧【开始清洗并做量表体检】";
+    if (step === 2 && !stepDone[2]) return "请先配置至少一项分析并点击右侧【生成分析方案】";
     if (step === 3 && !stepDone[3]) return "请先完成 SPSS 运行并解析输出结果";
     return "";
   };
 
   const canGoNext = step < STEPS.length - 1 && isStepUnlocked(step + 1);
+  const currentAction = primaryActions[step] ?? null;
+  const isLastStep = step === STEPS.length - 1;
+  const needsAction = !stepDone[step] || state.stale_steps.includes(step + 1);
+  const footerHint = currentAction?.disabled
+    ? currentAction.hint || nextMissingHint()
+    : currentAction
+    ? ""
+    : nextMissingHint();
 
   const executeResetSession = async () => {
     try {
@@ -540,10 +566,20 @@ export const App: React.FC = () => {
             <Step1Import state={state} onStateChange={handleStateUpdate} notify={notify} />
           </div>
           <div className={`step-panel ${step === 1 ? "" : "hidden"}`}>
-            <Step2CleanDiag state={state} onStateChange={handleStateUpdate} notify={notify} />
+            <Step2CleanDiag
+              state={state}
+              onStateChange={handleStateUpdate}
+              onPrimaryActionChange={reporters[1]}
+              notify={notify}
+            />
           </div>
           <div className={`step-panel ${step === 2 ? "" : "hidden"}`}>
-            <Step3Analysis state={state} onStateChange={handleStateUpdate} notify={notify} />
+            <Step3Analysis
+              state={state}
+              onStateChange={handleStateUpdate}
+              onPrimaryActionChange={reporters[2]}
+              notify={notify}
+            />
           </div>
           <div className={`step-panel ${step === 3 ? "" : "hidden"}`}>
             <Step4Execute
@@ -551,11 +587,17 @@ export const App: React.FC = () => {
               settings={settings}
               onStateChange={handleStateUpdate}
               onOpenSettings={() => openSettings("spss")}
+              onPrimaryActionChange={reporters[3]}
               notify={notify}
             />
           </div>
           <div className={`step-panel ${step === 4 ? "" : "hidden"}`}>
-            <Step5Export state={state} onStateChange={handleStateUpdate} notify={notify} />
+            <Step5Export
+              state={state}
+              onStateChange={handleStateUpdate}
+              onPrimaryActionChange={reporters[4]}
+              notify={notify}
+            />
           </div>
         </main>
 
@@ -573,16 +615,16 @@ export const App: React.FC = () => {
             上一步
           </GlassButton>
 
-          <div className="flex items-center gap-4">
+          <div className="flex min-w-0 items-center gap-4">
             <GlassButton
               size="sm"
               material="clear"
               onClick={() => openSettings("llm")}
               title="点击切换或管理自定义模型"
             >
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex min-w-0 items-center gap-2">
                 <span className={`dsh-status-dot ${activeProvider?.configured ? "ok" : "bad"}`} />
-                <span>
+                <span className="max-w-[200px] truncate">
                   {activeProvider
                     ? `${activeProvider.name}: ${llmProviders?.active_model || activeProvider.effective_model}`
                     : "未配置 AI 模型"}
@@ -594,23 +636,69 @@ export const App: React.FC = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
-            {nextMissingHint() && (
-              <span className="text-[12px] text-[var(--muted-foreground)]">
-                {nextMissingHint()}
+          <div className="flex min-w-0 items-center gap-4">
+            {footerHint && (
+              <span
+                className="max-w-[260px] truncate text-[12px] text-[var(--muted-foreground)]"
+                title={footerHint}
+              >
+                {footerHint}
               </span>
             )}
-            <GlassButton
-              size="sm"
-              material="tinted"
-              className="bg-[#0a6cff] text-white"
-              disabled={!canGoNext}
-              icon={<ChevronRight />}
-              iconPosition="end"
-              onClick={() => canGoNext && setStep((s) => s + 1)}
-            >
-              下一步
-            </GlassButton>
+            {currentAction && (
+              <GlassActionButton
+                key={currentAction.id}
+                aria-label={currentAction.ariaLabel ?? currentAction.label}
+                size="sm"
+                material="tinted"
+                className={
+                  currentAction.tone === "success"
+                    ? "bg-emerald-600 text-white"
+                    : needsAction
+                    ? "bg-[#0a6cff] text-white"
+                    : "bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                }
+                icon={currentAction.icon}
+                pendingLabel={currentAction.pendingLabel}
+                successLabel={currentAction.successLabel}
+                resetAfter={currentAction.resetAfter}
+                disabled={currentAction.disabled}
+                sweep={
+                  currentAction.tone === "success"
+                    ? {
+                        from: "center",
+                        colors: ["#047857", "#10b981", "#6ee7b7", "#d1fae5"],
+                      }
+                    : undefined
+                }
+                onAction={currentAction.onAction}
+                onActionError={() => {
+                  /* 各步骤自行 notify */
+                }}
+              >
+                {currentAction.label}
+              </GlassActionButton>
+            )}
+            {currentAction && !isLastStep && (
+              <span className="h-5 w-px shrink-0 bg-[var(--border)]" />
+            )}
+            {!isLastStep && (
+              <GlassButton
+                size="sm"
+                material="tinted"
+                className={
+                  canGoNext
+                    ? "bg-[#0a6cff] text-white"
+                    : "bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100"
+                }
+                disabled={!canGoNext}
+                icon={<ChevronRight />}
+                iconPosition="end"
+                onClick={() => canGoNext && setStep((s) => s + 1)}
+              >
+                下一步
+              </GlassButton>
+            )}
           </div>
         </footer>
       </div>

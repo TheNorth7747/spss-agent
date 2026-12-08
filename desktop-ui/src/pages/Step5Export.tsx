@@ -5,8 +5,9 @@ import { openPathInSystem } from "../api/tauriBridge";
 import type { SessionStateSnapshot } from "../api/types";
 import { ChartStudio } from "../components/ChartStudio";
 import { formatSigStars, formatVarChineseOnly } from "../utils/varLabel";
+import type { PrimaryActionReporter } from "../components/stepPrimaryAction";
+import { useStepPrimaryAction } from "../components/stepPrimaryAction";
 import {
-  GlassActionButton,
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
@@ -18,6 +19,7 @@ import { GlassInput } from "@/components/liquid-glass/glass-input";
 interface Props {
   state: SessionStateSnapshot;
   onStateChange: (next: SessionStateSnapshot) => void;
+  onPrimaryActionChange?: PrimaryActionReporter;
   notify: (msg: string, isErr?: boolean) => void;
 }
 
@@ -27,7 +29,12 @@ function normalizeDir(p?: string | null): string {
   return (p || "").trim().replace(/[\\/]+$/, "").toLowerCase();
 }
 
-export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) => {
+export const Step5Export: React.FC<Props> = ({
+  state,
+  onStateChange,
+  onPrimaryActionChange,
+  notify,
+}) => {
   const [tab, setTab] = useState<"tables" | "plot" | "ai">("tables");
   const [medIdx, setMedIdx] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -66,24 +73,6 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
     }
   }, [meds.length]);
 
-  if (!bundle) {
-    return (
-      <div className="lg-banner neutral">
-        尚未解析任何统计结果，请先在第 4 步运行 SPSS 或加载分析结果。
-      </div>
-    );
-  }
-
-  const bannerClass = !med
-    ? "info"
-    : med.conclusion === "PARTIAL_MEDIATION"
-    ? "success"
-    : med.conclusion === "FULL_MEDIATION"
-    ? "info"
-    : med.conclusion === "SUPPRESSION_EFFECT"
-    ? "warning"
-    : "neutral";
-
   const resolveOrPickExportDir = async (): Promise<string | null> => {
     const curDir = customExportDir.trim();
     if (curDir) return curDir;
@@ -96,21 +85,6 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
     }
     setCustomExportDir(picked.path);
     return picked.path;
-  };
-
-  const handlePickExportDir = async () => {
-    try {
-      const res = await apiClient.pickFolder({
-        title: "选择论文成果保存文件夹",
-        initial_dir: customExportDir.trim() || state.last_export_dir || undefined,
-      });
-      if (!res.cancelled && res.path) {
-        setCustomExportDir(res.path);
-        notify(`已选定保存目录：${res.path}`);
-      }
-    } catch (e: unknown) {
-      notify(e instanceof Error ? e.message : "打开文件夹选择框失败", true);
-    }
   };
 
   const handleExportAll = async () => {
@@ -131,6 +105,57 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
       throw e;
     } finally {
       setBusy(false);
+    }
+  };
+
+  useStepPrimaryAction(
+    onPrimaryActionChange,
+    bundle
+      ? {
+          id: "export-all",
+          label: "一键导出全套成果",
+          ariaLabel: "一键生成并保存全套成果 (.docx + .png + .zip)",
+          icon: <Download className="size-3.5" />,
+          pendingLabel: "打包导出中",
+          successLabel: "已保存成果",
+          resetAfter: 2600,
+          tone: "success",
+          disabled: busy,
+          run: handleExportAll,
+        }
+      : null
+  );
+
+  if (!bundle) {
+    return (
+      <div className="lg-banner neutral">
+        尚未解析任何统计结果，请先在第 4 步运行 SPSS 或加载分析结果。
+      </div>
+    );
+  }
+
+  const bannerClass = !med
+    ? "info"
+    : med.conclusion === "PARTIAL_MEDIATION"
+    ? "success"
+    : med.conclusion === "FULL_MEDIATION"
+    ? "info"
+    : med.conclusion === "SUPPRESSION_EFFECT"
+    ? "warning"
+    : "neutral";
+
+  const handlePickExportDir = async () => {
+    try {
+      const res = await apiClient.pickFolder({
+        title: "选择论文成果保存文件夹",
+        initial_dir: customExportDir.trim() || state.last_export_dir || undefined,
+      });
+      if (!res.cancelled && res.path) {
+        setCustomExportDir(res.path);
+        notify(`已选定保存目录：${res.path}`);
+      }
+    } catch (e: unknown) {
+      notify(e instanceof Error ? e.message : "打开文件夹选择框失败", true);
     }
   };
 
@@ -507,27 +532,9 @@ export const Step5Export: React.FC<Props> = ({ state, onStateChange, notify }) =
             )}
           </GlassButtonGroup>
 
-          <GlassActionButton
-            aria-label="一键生成并保存全套成果 (.docx + .png + .zip)"
-            size="sm"
-            material="tinted"
-            className="bg-emerald-600 text-white"
-            icon={<Download className="size-3.5" />}
-            pendingLabel="打包导出中"
-            successLabel="已保存成果"
-            resetAfter={2600}
-            sweep={{
-              from: "center",
-              colors: ["#047857", "#10b981", "#6ee7b7", "#d1fae5"],
-            }}
-            disabled={busy}
-            onAction={handleExportAll}
-            onActionError={() => {
-              // 错误提示已在 handleExportAll 内处理
-            }}
-          >
-            一键生成并保存全套成果 (.docx + .png + .zip)
-          </GlassActionButton>
+          <span className="text-[12px] text-[var(--muted-foreground)]">
+            点击右下角【一键导出全套成果】保存 .docx / .png / .svg / .zip
+          </span>
         </div>
 
         {state.last_export_dir && (

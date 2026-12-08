@@ -2,12 +2,15 @@ import React, { useEffect, useState } from "react";
 import { Play, Trash2 } from "lucide-react";
 import { apiClient } from "../api/client";
 import type { SessionStateSnapshot } from "../api/types";
-import { GlassActionButton, GlassButton, GlassTabs } from "@/components/liquid-glass";
+import type { PrimaryActionReporter } from "../components/stepPrimaryAction";
+import { useStepPrimaryAction } from "../components/stepPrimaryAction";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 
 interface Props {
   state: SessionStateSnapshot;
   onStateChange: (next: SessionStateSnapshot) => void;
+  onPrimaryActionChange?: PrimaryActionReporter;
   notify: (msg: string, isErr?: boolean) => void;
 }
 
@@ -19,7 +22,12 @@ const REASON_LABELS: Record<string, string> = {
   high_missing: "缺失值超标",
 };
 
-export const Step2CleanDiag: React.FC<Props> = ({ state, onStateChange, notify }) => {
+export const Step2CleanDiag: React.FC<Props> = ({
+  state,
+  onStateChange,
+  onPrimaryActionChange,
+  notify,
+}) => {
   const mappings = state.dataset?.mappings ?? [];
   const [durCol, setDurCol] = useState("");
   const [minDur, setMinDur] = useState(30);
@@ -93,6 +101,18 @@ export const Step2CleanDiag: React.FC<Props> = ({ state, onStateChange, notify }
       setBusy(false);
     }
   };
+
+  useStepPrimaryAction(onPrimaryActionChange, {
+    id: "clean",
+    label: "开始清洗并做量表体检",
+    icon: <Play className="size-3.5" />,
+    pendingLabel: "清洗体检中",
+    successLabel: "体检完成",
+    resetAfter: 2200,
+    tone: "brand",
+    disabled: busy || !state.dataset,
+    run: handleRun,
+  });
 
   const handleDropBad = async () => {
     setBusy(true);
@@ -185,27 +205,13 @@ export const Step2CleanDiag: React.FC<Props> = ({ state, onStateChange, notify }
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border)] pt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-start gap-4 border-t border-[var(--border)] pt-4">
           <Switch
             size="sm"
             label="剔除全卷零方差废卷（所有量表题均选相同选项）"
             checked={dropZero}
             onChange={setDropZero}
           />
-          <GlassActionButton
-            aria-label="开始清洗并做量表体检"
-            size="sm"
-            material="tinted"
-            className="bg-[#0a6cff] text-white"
-            icon={<Play className="size-3.5" />}
-            pendingLabel="清洗体检中"
-            successLabel="体检完成"
-            resetAfter={2200}
-            disabled={busy}
-            onAction={handleRun}
-          >
-            开始清洗并做量表体检
-          </GlassActionButton>
         </div>
       </div>
 

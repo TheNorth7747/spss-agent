@@ -3,7 +3,9 @@ import { ChevronDown, ChevronRight, FolderOpen, Package, Play, RefreshCw, Settin
 import { apiClient } from "../api/client";
 import { openPathInSystem } from "../api/tauriBridge";
 import type { AppSettings, SessionStateSnapshot } from "../api/types";
-import { GlassActionButton, GlassButton } from "@/components/liquid-glass";
+import type { PrimaryActionReporter } from "../components/stepPrimaryAction";
+import { useStepPrimaryAction } from "../components/stepPrimaryAction";
+import { GlassButton } from "@/components/liquid-glass";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -18,6 +20,7 @@ interface Props {
   settings: AppSettings | null;
   onStateChange: (next: SessionStateSnapshot) => void;
   onOpenSettings: () => void;
+  onPrimaryActionChange?: PrimaryActionReporter;
   notify: (msg: string, isErr?: boolean) => void;
 }
 
@@ -26,6 +29,7 @@ export const Step4Execute: React.FC<Props> = ({
   settings,
   onStateChange,
   onOpenSettings,
+  onPrimaryActionChange,
   notify,
 }) => {
   const xmlRef = useRef<HTMLInputElement>(null);
@@ -123,6 +127,19 @@ export const Step4Execute: React.FC<Props> = ({
   const runRes = state.spss_run_result;
   const spssAvailable = Boolean(settings?.spss_available);
 
+  useStepPrimaryAction(onPrimaryActionChange, {
+    id: "run-spss",
+    label: "自动运行本机 SPSS",
+    icon: <Play className="size-3.5" />,
+    pendingLabel: "SPSS 运行中",
+    successLabel: "分析完成",
+    resetAfter: 2400,
+    tone: "brand",
+    disabled: busy || !spssAvailable,
+    hint: spssAvailable ? undefined : "未检测到本机 SPSS，可设置路径或使用模式 B",
+    run: handleRunAuto,
+  });
+
   return (
     <>
       <div className={`lg-banner ${spssAvailable ? "success" : "warning"} flex flex-wrap items-center justify-between gap-3`}>
@@ -154,20 +171,11 @@ export const Step4Execute: React.FC<Props> = ({
                 : "未检测到本机 SPSS 可执行文件，当前模式不可用。请先点击上方【设置 SPSS 路径】或直接使用右侧模式 B。"}
             </div>
           </div>
-          <GlassActionButton
-            aria-label="自动运行本机 SPSS"
-            size="sm"
-            material="tinted"
-            className="self-start bg-[#0a6cff] text-white"
-            icon={<Play className="size-3.5" />}
-            pendingLabel="SPSS 运行中"
-            successLabel="分析完成"
-            resetAfter={2400}
-            disabled={busy || !spssAvailable}
-            onAction={handleRunAuto}
-          >
-            自动运行本机 SPSS
-          </GlassActionButton>
+          <div className="text-[12.5px] text-[var(--muted-foreground)]">
+            {spssAvailable
+              ? "👉 点击右下角【自动运行本机 SPSS】开始执行"
+              : "设置好 SPSS 路径后，可在右下角一键运行"}
+          </div>
         </div>
 
         {/* 模式 B：清晰三步流水线 */}

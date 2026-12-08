@@ -3,20 +3,28 @@ import { ChevronDown, ChevronRight, Code2, Plus, Sparkles, Trash2, Wrench } from
 import { apiClient } from "../api/client";
 import type { AnalysisPipelineConfig, SessionStateSnapshot } from "../api/types";
 import { formatVarLabel } from "../utils/varLabel";
-import { GlassActionButton, GlassButton, GlassTabs } from "@/components/liquid-glass";
+import type { PrimaryActionReporter } from "../components/stepPrimaryAction";
+import { useStepPrimaryAction } from "../components/stepPrimaryAction";
+import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 
 interface Props {
   state: SessionStateSnapshot;
   onStateChange: (next: SessionStateSnapshot) => void;
+  onPrimaryActionChange?: PrimaryActionReporter;
   notify: (msg: string, isErr?: boolean) => void;
 }
 
 const toggleInList = (list: string[], val: string) =>
   list.includes(val) ? list.filter((x) => x !== val) : [...list, val];
 
-export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify }) => {
+export const Step3Analysis: React.FC<Props> = ({
+  state,
+  onStateChange,
+  onPrimaryActionChange,
+  notify,
+}) => {
   const cols = state.available_columns;
   const mappings = state.dataset?.mappings ?? [];
   const dimensions = state.dimensions;
@@ -281,6 +289,19 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
       setBusy(false);
     }
   };
+
+  useStepPrimaryAction(onPrimaryActionChange, {
+    id: "compile",
+    label: "生成分析方案",
+    icon: <Wrench className="size-3.5" />,
+    pendingLabel: "编译方案中",
+    successLabel: "方案已就绪",
+    resetAfter: 2200,
+    tone: "brand",
+    disabled: busy || readyModulesSummary.length === 0,
+    hint: "请先完整配置至少一项统计分析模块",
+    run: handleCompile,
+  });
 
   const handleAiPlan = async () => {
     if (!nlReq.trim()) {
@@ -671,7 +692,7 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className={`font-semibold ${state.oms_balanced ? "text-[var(--success)]" : "text-[var(--muted-foreground)]"}`}>
-              {state.oms_balanced ? "✅ SPSS 分析方案已编译就绪（OMS 双轨闭合校验通过）" : "配置完成后请点击右侧【生成分析方案】"}
+              {state.oms_balanced ? "✅ SPSS 分析方案已编译就绪（OMS 双轨闭合校验通过）" : "配置完成后请点击右下角【生成分析方案】"}
             </div>
             <div className="mt-0.5 text-[12px] text-[var(--muted-foreground)]">
               即将编译模块：{readyModulesSummary.length > 0 ? readyModulesSummary.join(" + ") : "尚未配置任何分析模块"}
@@ -694,20 +715,6 @@ export const Step3Analysis: React.FC<Props> = ({ state, onStateChange, notify })
             >
               {showSyntax ? "收起语法" : "预览 SPSS 语法"}
             </GlassButton>
-            <GlassActionButton
-              aria-label="生成分析方案"
-              size="sm"
-              material="tinted"
-              className="bg-[#0a6cff] text-white"
-              icon={<Wrench className="size-3.5" />}
-              pendingLabel="编译方案中"
-              successLabel="方案已就绪"
-              resetAfter={2200}
-              disabled={busy || readyModulesSummary.length === 0}
-              onAction={handleCompile}
-            >
-              生成分析方案
-            </GlassActionButton>
           </div>
         </div>
         {showSyntax && state.generated_syntax && (
