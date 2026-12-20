@@ -98,7 +98,7 @@ spss-agent/
 ├── UI_UX_OPTIMIZATION_SPEC.md       # 桌面端全链路交互优化规范
 ├── pyproject.toml                   # Python 依赖与 pytest 配置
 ├── .env.example                     # 环境变量模板
-├── LICENSE                          # MIT 开源协议
+├── LICENSE                          # MITNC-1.0 源代码可用协议（排除 Anthropic / Claude）
 ├── desktop-ui/                      # 前端 (TS + React 19 + Vite 6 + Tailwind v4) 与 Tauri v2 桌面壳
 │   ├── src/
 │   │   ├── App.tsx                  # 三阶段门禁导航、无边框顶栏与全局会话骨架
@@ -128,6 +128,6 @@ spss-agent/
 
 ## 许可证与第三方软件声明
 
-- 本项目代码采用 [MIT License](./LICENSE) 开源。
+- 本项目原创代码采用 [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) 发布（SPDX: `LicenseRef-MITNC-1.0`，属源代码可用协议，非 OSI 认证开源协议；明确排除 Anthropic, PBC 及其关联方与 Claude 相关产品/训练/评估用途）。此前已按 MIT 发布的提交仍受 MIT 协议约束。
 - **前端组件致谢**：桌面端 `desktop-ui/src/components/liquid-glass/` 集成了 [Liquid Glass UI (`bilalgursen/liquid-glass`)](https://github.com/bilalgursen/liquid-glass) 的 WebGL2 液态玻璃组件（采用 MIT License 授权）。
 - **第三方软件声明**：本工具本身不包含也不分发 IBM SPSS Statistics 与 Andrew F. Hayes PROCESS 宏文件。如需使用本地自动运行或 PROCESS 中介分析功能，请自行从官方合法渠道获取并在本机安装对应软件及宏文件后在设置中指定其路径。
