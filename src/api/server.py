@@ -144,7 +144,7 @@ def create_app(
     env_path: Optional[Path] = None,
 ) -> FastAPI:
     """构建配置完整的 FastAPI 应用实例。"""
-    app = FastAPI(title="spss-agent Local Engine", version="0.3.0")
+    app = FastAPI(title="spss-agent Local Engine", version="0.4.0")
     session = LocalSessionManager(config=config)
     providers_path = (env_path.parent / "llm_providers.json") if env_path else get_providers_file_path()
     registry: LLMProviderRegistry = load_provider_registry(
@@ -199,7 +199,7 @@ def create_app(
         cfg = session.config
         return {
             "status": "ok",
-            "version": "0.3.0",
+            "version": "0.4.0",
             "spss_available": bool(cfg.spss_executable_path and cfg.spss_executable_path.exists()),
             "workspace_dir": str(cfg.workspace_dir),
         }
