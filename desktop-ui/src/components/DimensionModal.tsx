@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Sparkles, X } from "lucide-react";
 import type { ScaleDimensionConfig, VariableMapping } from "../api/types";
-import { GlassButton } from "@/components/liquid-glass";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 
 interface Props {
   open: boolean;

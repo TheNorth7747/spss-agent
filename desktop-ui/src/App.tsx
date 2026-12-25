@@ -36,14 +36,14 @@ import type {
   PrimaryActionReporter,
   StepPrimaryAction,
 } from "./components/stepPrimaryAction";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
-  GlassActionButton,
-  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
-  GlassLens,
-} from "@/components/liquid-glass";
+} from "@/components/liquid-glass/glass-button-group";
+import { GlassLens } from "@/components/liquid-glass/glass-lens";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -88,9 +88,9 @@ const STEPS = [
   {
     idx: 3,
     num: "04",
-    title: "运行本地 SPSS",
-    shortDesc: "静默执行 · 原生 .spv 证据",
-    desc: "自动调用本机 SPSS 跑出原版结果，或按三步引导完成半自动打包与解析",
+    title: "运行统计分析",
+    shortDesc: "内置秒算 · SPSS 复核 .spv",
+    desc: "默认使用内置确定性引擎毫秒级出结果（对齐 SPSS 27 口径），亦可一键调用本机 SPSS 导出 .spv 证据",
     icon: PlayCircle,
   },
   {
@@ -122,6 +122,8 @@ export const EMPTY_STATE: SessionStateSnapshot = {
   generated_syntax: "",
   oms_balanced: false,
   spss_run_result: null,
+  engine_mode: null,
+  compute_elapsed_ms: null,
   parsed_bundle: null,
   interpretation: null,
   interpretation_unmatched: [],
@@ -218,7 +220,7 @@ export const App: React.FC = () => {
     if (step === 0 && !stepDone[0]) return "请先上传问卷文件或体验示例问卷";
     if (step === 1 && !stepDone[1]) return "请先点击右侧【开始清洗并做量表体检】";
     if (step === 2 && !stepDone[2]) return "请先配置至少一项分析并点击右侧【生成分析方案】";
-    if (step === 3 && !stepDone[3]) return "请先完成 SPSS 运行并解析输出结果";
+    if (step === 3 && !stepDone[3]) return "请先点击右侧【立即运行内置统计引擎】或使用 SPSS 复核";
     return "";
   };
 

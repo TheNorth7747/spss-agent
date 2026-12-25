@@ -4,7 +4,8 @@ import { apiClient } from "../api/client";
 import type { SessionStateSnapshot } from "../api/types";
 import type { PrimaryActionReporter } from "../components/stepPrimaryAction";
 import { useStepPrimaryAction } from "../components/stepPrimaryAction";
-import { GlassButton, GlassTabs } from "@/components/liquid-glass";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 
 interface Props {

@@ -1,4 +1,4 @@
-import { getBackendBaseUrl } from "./tauriBridge";
+import { ensureBackendReady, getBackendBaseUrl } from "./tauriBridge";
 import type {
   AnalysisPipelineConfig,
   AppSettings,
@@ -11,6 +11,7 @@ import type {
 } from "./types";
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  await ensureBackendReady();
   const base = await getBackendBaseUrl();
   const res = await fetch(`${base}${path}`, init);
   if (!res.ok) {
@@ -143,6 +144,8 @@ export const apiClient = {
       body: JSON.stringify({ research_request }),
     }),
 
+  runNativeStats: () =>
+    requestJson<SessionStateSnapshot>("/api/step4/run-native", { method: "POST" }),
   runSpssAuto: () =>
     requestJson<SessionStateSnapshot>("/api/step4/run-auto", { method: "POST" }),
   exportSpssBundle: () =>
@@ -164,12 +167,24 @@ export const apiClient = {
     requestJson<SessionStateSnapshot>("/api/step4/load-sample-outputs", { method: "POST" }),
 
   getPlotUrl: async (index = 0) => {
+    await ensureBackendReady();
     const base = await getBackendBaseUrl();
     return `${base}/api/step5/plot/${index}?t=${Date.now()}`;
   },
+  getPlotSvgUrl: async (index = 0) => {
+    await ensureBackendReady();
+    const base = await getBackendBaseUrl();
+    return `${base}/api/step5/plot/${index}/svg?t=${Date.now()}`;
+  },
   getChartImageUrl: async (chartId: string) => {
+    await ensureBackendReady();
     const base = await getBackendBaseUrl();
     return `${base}/api/step5/charts/${encodeURIComponent(chartId)}/image?t=${Date.now()}`;
+  },
+  getChartSvgUrl: async (chartId: string) => {
+    await ensureBackendReady();
+    const base = await getBackendBaseUrl();
+    return `${base}/api/step5/charts/${encodeURIComponent(chartId)}/svg?t=${Date.now()}`;
   },
   createCustomChart: (spec: Partial<ChartSpec> & { chart_type: ChartSpec["chart_type"] }) =>
     requestJson<SessionStateSnapshot>("/api/step5/charts/custom", {

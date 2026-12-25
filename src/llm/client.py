@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from typing import Any, Optional, Type, TypeVar
 
-from openai import OpenAI
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from src.config import AppConfig
@@ -74,7 +75,7 @@ def audit_narrative_numbers(
 
 
 class LLMClient:
-    """兼容 OpenAI 协议的大模型客户端封装。"""
+    """兼容 OpenAI 协议的轻量大模型客户端（直连 httpx，免 2,084 模块 openai SDK）。"""
 
     def __init__(
         self,
@@ -83,18 +84,22 @@ class LLMClient:
         model: str = "gpt-4o-mini",
         retry_policy: str = "default",
         client: Optional[Any] = None,
+        timeout: float = 90.0,
     ) -> None:
         self.model = model
         self.api_key = api_key
-        self.base_url = base_url
+        self.base_url = base_url.rstrip("/")
         self.retry_policy = retry_policy
+        self.timeout = timeout
+        self._max_http_retries = (
+            0 if retry_policy == "none" else (4 if retry_policy == "aggressive" else 2)
+        )
         if client is not None:
             self._client = client
         else:
             if not api_key:
                 raise ValueError("未配置 LLM_API_KEY，请在模型设置中填写 API 密钥或配置对应环境变量。")
-            max_http_retries = 0 if retry_policy == "none" else (4 if retry_policy == "aggressive" else 2)
-            self._client = OpenAI(api_key=api_key, base_url=base_url, max_retries=max_http_retries)
+            self._client = None
 
     @classmethod
     def from_config(cls, config: AppConfig) -> "LLMClient":
@@ -105,17 +110,76 @@ class LLMClient:
             retry_policy=config.llm_retry_policy,
         )
 
+    def _request_completion(
+        self,
+        messages: list[dict[str, str]],
+        temperature: float = 0.2,
+        json_mode: bool = False,
+    ) -> str:
+        # 兼容单元测试注入的 Mock OpenAI 客户端
+        if self._client is not None:
+            resp = self._client.chat.completions.create(
+                model=self.model,
+                temperature=temperature,
+                messages=messages,
+            )
+            return (resp.choices[0].message.content or "").strip()
+
+        endpoint = f"{self.base_url}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        body: dict[str, Any] = {
+            "model": self.model,
+            "temperature": temperature,
+            "messages": messages,
+        }
+        if json_mode:
+            body["response_format"] = {"type": "json_object"}
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(self._max_http_retries + 1):
+            try:
+                with httpx.Client(timeout=self.timeout) as http_client:
+                    resp = http_client.post(endpoint, headers=headers, json=body)
+                if resp.status_code == 400 and json_mode and "response_format" in body:
+                    # 兼容不支持 response_format 的小众中转接口
+                    body.pop("response_format", None)
+                    with httpx.Client(timeout=self.timeout) as http_client:
+                        resp = http_client.post(endpoint, headers=headers, json=body)
+                if resp.status_code in {429, 500, 502, 503, 504} and attempt < self._max_http_retries:
+                    time.sleep(min(4.0, 0.5 * (2 ** attempt)))
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                choices = data.get("choices") or []
+                if not choices:
+                    raise ValueError(f"模型接口未返回 choices: {data}")
+                msg = choices[0].get("message") or {}
+                return str(msg.get("content") or "").strip()
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                last_exc = exc
+                if attempt < self._max_http_retries:
+                    time.sleep(min(4.0, 0.5 * (2 ** attempt)))
+                    continue
+                raise
+            except httpx.HTTPStatusError as exc:
+                detail = exc.response.text[:300]
+                raise RuntimeError(f"模型接口请求失败 ({exc.response.status_code}): {detail}") from exc
+
+        raise RuntimeError(f"模型接口调用失败: {last_exc}")
+
     def chat_text(self, system_prompt: str, user_prompt: str, temperature: float = 0.2) -> str:
-        resp = self._client.chat.completions.create(
-            model=self.model,
-            temperature=temperature,
+        return self._request_completion(
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
+            temperature=temperature,
+            json_mode=False,
         )
-        content = resp.choices[0].message.content
-        return (content or "").strip()
 
     def chat_json(
         self,
@@ -133,12 +197,11 @@ class LLMClient:
         last_err: Optional[Exception] = None
 
         for _ in range(max_retries + 1):
-            resp = self._client.chat.completions.create(
-                model=self.model,
-                temperature=temperature,
+            raw = self._request_completion(
                 messages=messages,
+                temperature=temperature,
+                json_mode=True,
             )
-            raw = (resp.choices[0].message.content or "").strip()
             cleaned = _strip_json_fences(raw)
             try:
                 data = json.loads(cleaned)

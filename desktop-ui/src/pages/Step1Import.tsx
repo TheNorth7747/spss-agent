@@ -3,10 +3,8 @@ import { ChevronDown, ChevronRight, Edit2, FileSpreadsheet, Plus, RefreshCw, Spa
 import { apiClient } from "../api/client";
 import type { ScaleDimensionConfig, SessionStateSnapshot, VariableMapping } from "../api/types";
 import { DimensionModal } from "../components/DimensionModal";
-import {
-  GlassActionButton,
-  GlassButton,
-} from "@/components/liquid-glass";
+import { GlassActionButton } from "@/components/liquid-glass/glass-action-button";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
   GlassDialog,
   GlassDialogClose,

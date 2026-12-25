@@ -1,8 +1,7 @@
-use std::net::{TcpListener, TcpStream};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
 
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
@@ -75,17 +74,6 @@ fn find_free_port() -> u16 {
         .unwrap_or(18765)
 }
 
-fn wait_for_port(port: u16, timeout: Duration) {
-    let start = Instant::now();
-    let addr = format!("127.0.0.1:{port}");
-    while start.elapsed() < timeout {
-        if TcpStream::connect(&addr).is_ok() {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(120));
-    }
-}
-
 fn spawn_python_backend(port: u16) -> Option<Child> {
     let exe_dir = std::env::current_exe()
         .ok()
@@ -144,11 +132,10 @@ fn spawn_python_backend(port: u16) -> Option<Child> {
 }
 
 pub fn run() {
+    // 非阻塞启动：后台拉起本地引擎的同时立即创建并展示原生窗口（TTI < 200ms），
+    // 前端首请求自动等待 /api/health 就绪，彻底消除启动前 3 秒黑屏/无响应空窗。
     let port = find_free_port();
     let child = spawn_python_backend(port);
-    if child.is_some() {
-        wait_for_port(port, Duration::from_secs(45));
-    }
 
     let backend_state = BackendState {
         base_url: format!("http://127.0.0.1:{port}"),

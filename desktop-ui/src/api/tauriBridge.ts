@@ -15,13 +15,14 @@ declare global {
 }
 
 let cachedBaseUrl: string | null = null;
+let backendReadyPromise: Promise<void> | null = null;
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__?.invoke);
 }
 
 export async function getBackendBaseUrl(): Promise<string> {
-  if (cachedBaseUrl) {
+  if (cachedBaseUrl !== null) {
     return cachedBaseUrl;
   }
   if (isTauriRuntime()) {
@@ -42,6 +43,28 @@ export async function getBackendBaseUrl(): Promise<string> {
   }
   cachedBaseUrl = "http://127.0.0.1:18765";
   return cachedBaseUrl;
+}
+
+/**
+ * 配合 Tauri 非阻塞秒开窗口：首请求前轻量等待本地引擎 /api/health 就绪（40ms 轮询，就绪后零开销）。
+ */
+export function ensureBackendReady(timeoutMs = 30000): Promise<void> {
+  if (!backendReadyPromise) {
+    backendReadyPromise = (async () => {
+      const base = await getBackendBaseUrl();
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        try {
+          const res = await fetch(`${base}/api/health`, { cache: "no-store" });
+          if (res.ok) return;
+        } catch {
+          // 引擎仍在冷启动，短暂等待
+        }
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    })();
+  }
+  return backendReadyPromise;
 }
 
 export async function openPathInSystem(targetPath: string): Promise<void> {

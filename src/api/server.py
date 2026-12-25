@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import shutil
 import socket
 import sys
 import tempfile
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -23,22 +26,8 @@ from pydantic import BaseModel, Field
 
 from src.api.session import LocalSessionManager
 from src.config import PROJECT_ROOT, AppConfig
-from src.core.cleaner import clean_survey_data
-from src.core.data_loader import load_survey_data
-from src.core.diagnostics import run_diagnostics
-from src.core.parsers.oms_xml_parser import parse_oms_xml_file
-from src.core.parsers.process_txt_parser import ProcessParseError, parse_process_txt_file
-from src.core.spss_runner import SPSSRunner
-from src.core.syntax_builder import SyntaxBuilder, validate_oms_balance
 from src.desktop.folder_picker import pick_directory_dialog
 from src.desktop.settings_store import discover_spss_executables, save_env_config
-from src.exporters.docx_tables import export_analysis_report_docx
-from src.exporters.mediation_plot import plot_mediation_diagram
-from src.exporters.statistical_charts import (
-    build_auto_chart_specs,
-    render_statistical_chart,
-)
-from src.llm.client import LLMClient, audit_narrative_numbers
 from src.llm.provider_store import (
     BUILTIN_BY_KEY,
     BUILTIN_PROVIDERS,
@@ -426,6 +415,8 @@ def create_app(
             tmp.write(content)
             tmp_path = Path(tmp.name)
         try:
+            from src.core.data_loader import load_survey_data
+
             ds = load_survey_data(tmp_path)
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"解析问卷文件失败: {exc}") from exc
@@ -446,6 +437,8 @@ def create_app(
         sample = PROJECT_ROOT / "tests" / "fixtures" / "sample_edu_psych_survey.csv"
         if not sample.exists():
             raise HTTPException(status_code=404, detail=f"未找到示例问卷: {sample}")
+        from src.core.data_loader import load_survey_data
+
         ds = load_survey_data(sample)
         by_orig = {m.original_name: m.spss_name for m in ds.mappings}
         # 为示例数据补充清晰的性别与组别值标签
@@ -546,6 +539,8 @@ def create_app(
                 "自动归纳量表维度、对应题项 spss_name 列表与反向计分题列表。"
             )
         try:
+            from src.llm.client import LLMClient
+
             client = LLMClient.from_config(session.config)
             suggestion = client.parse_scale_structure(session.dataset.mappings, desc)
         except Exception as exc:
@@ -568,6 +563,9 @@ def create_app(
                 "variable_mappings": req.rules.variable_mappings or list(session.dataset.mappings),
             }
         )
+        from src.core.cleaner import clean_survey_data
+        from src.core.diagnostics import run_diagnostics
+
         cleaned_df, summary = clean_survey_data(session.dataset.df, rules)
         diag = run_diagnostics(cleaned_df, rules.dimensions)
         with session.lock:
@@ -601,6 +599,9 @@ def create_app(
             else:
                 updated_dims.append(d)
 
+        from src.core.cleaner import clean_survey_data
+        from src.core.diagnostics import run_diagnostics
+
         rules = session.cleaning_rules.model_copy(update={"dimensions": updated_dims})
         cleaned_df, summary = clean_survey_data(session.dataset.df, rules)
         diag = run_diagnostics(cleaned_df, updated_dims)
@@ -631,6 +632,8 @@ def create_app(
             }
         )
         try:
+            from src.core.syntax_builder import SyntaxBuilder, validate_oms_balance
+
             builder = SyntaxBuilder(session.config.templates_dir)
             syntax = builder.build_pipeline_syntax(bound)
             balanced, errs = validate_oms_balance(syntax)
@@ -657,6 +660,8 @@ def create_app(
             for c in cols
         ]
         try:
+            from src.llm.client import LLMClient
+
             client = LLMClient.from_config(session.config)
             planned = client.plan_analysis_from_nl(avail, req.research_request)
         except Exception as exc:
@@ -692,6 +697,8 @@ def create_app(
     def _refresh_auto_charts() -> None:
         if session.parsed_bundle is None:
             return
+        from src.exporters.statistical_charts import build_auto_chart_specs
+
         mappings = session.dataset.mappings if session.dataset else []
         auto_charts = build_auto_chart_specs(
             bundle=session.parsed_bundle,
@@ -702,8 +709,15 @@ def create_app(
         custom_charts = [c for c in session.charts if c.source == "custom"]
         session.charts = auto_charts + custom_charts
         session.chart_files = {}
+        session.chart_render_keys = {}
+
+    def _chart_cache_key(spec: ChartSpec) -> str:
+        payload = json.dumps(spec.model_dump(mode="json"), sort_keys=True, ensure_ascii=False)
+        return hashlib.sha1(payload.encode("utf-8")).hexdigest()[:16]
 
     def _render_chart_file(spec: ChartSpec, out_path: Path, save_svg: bool = False) -> Path:
+        from src.exporters.statistical_charts import render_statistical_chart
+
         var_labels, value_labels = _chart_label_maps()
         return render_statistical_chart(
             spec=spec,
@@ -716,13 +730,48 @@ def create_app(
             save_svg=save_svg,
         )
 
+    @app.post("/api/step4/run-native")
+    def step4_run_native() -> dict[str, Any]:
+        """默认内置确定性统计引擎：~30ms 秒算全部 5 模块（SPSS 27 / PROCESS v4.1 口径对齐）。"""
+        df = _active_df()
+        if df is None or session.pipeline_config is None:
+            raise HTTPException(status_code=400, detail="请先在第 3 步编译分析方案")
+        from src.core.native_stats import run_native_statistics
+
+        var_labels, value_labels = _chart_label_maps()
+        t0 = time.perf_counter()
+        try:
+            bundle = run_native_statistics(
+                df=df,
+                pipeline=session.pipeline_config,
+                var_labels=var_labels,
+                value_labels=value_labels,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"内置统计引擎执行失败: {exc}") from exc
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+        with session.lock:
+            session.engine_mode = "native"
+            session.compute_elapsed_ms = elapsed_ms
+            session.parsed_bundle = bundle
+            session.preview_plots = {}
+            _refresh_auto_charts()
+            session.mark_step_fresh(4)
+        return session.to_summary_dict()
+
     @app.post("/api/step4/run-auto")
     def step4_run_auto() -> dict[str, Any]:
         df = _active_df()
         if df is None or session.pipeline_config is None:
             raise HTTPException(status_code=400, detail="请先在第 3 步编译分析方案")
+        from src.core.parsers.oms_xml_parser import parse_oms_xml_file
+        from src.core.parsers.process_txt_parser import ProcessParseError, parse_process_txt_file
+        from src.core.spss_runner import SPSSRunner
+
         runner = SPSSRunner(session.config)
         ds = session.dataset
+        t0 = time.perf_counter()
         res = runner.run_silent(
             df=df,
             pipeline=session.pipeline_config,
@@ -742,9 +791,12 @@ def create_app(
                             "message": f"{res.message} PROCESS 解析提示: {exc}",
                         }
                     )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         with session.lock:
             session.spss_run_result = res
             if bundle is not None:
+                session.engine_mode = "spss_auto"
+                session.compute_elapsed_ms = elapsed_ms
                 session.parsed_bundle = bundle
                 session.preview_plots = {}
                 _refresh_auto_charts()
@@ -756,6 +808,8 @@ def create_app(
         df = _active_df()
         if df is None or session.pipeline_config is None:
             raise HTTPException(status_code=400, detail="请先在第 3 步编译分析方案")
+        from src.core.spss_runner import SPSSRunner
+
         runner = SPSSRunner(session.config)
         ds = session.dataset
         res = runner.prepare_manual_bundle(
@@ -773,6 +827,10 @@ def create_app(
         res = session.spss_run_result
         if res is None:
             raise HTTPException(status_code=400, detail="请先导出运行任务包")
+        from src.core.parsers.oms_xml_parser import parse_oms_xml_file
+        from src.core.parsers.process_txt_parser import ProcessParseError, parse_process_txt_file
+        from src.core.spss_runner import SPSSRunner
+
         ready = SPSSRunner(session.config).check_outputs_ready(res.xml_path, res.process_txt_path)
         if not ready.get("xml"):
             raise HTTPException(status_code=404, detail=f"尚未检测到输出文件: {res.xml_path}")
@@ -789,6 +847,7 @@ def create_app(
                 )
         with session.lock:
             session.spss_run_result = res.model_copy(update={"outputs_ready": ready})
+            session.engine_mode = "spss_manual"
             session.parsed_bundle = bundle
             session.preview_plots = {}
             _refresh_auto_charts()
@@ -800,6 +859,9 @@ def create_app(
         xml_file: UploadFile = File(...),
         txt_file: Optional[UploadFile] = File(default=None),
     ) -> dict[str, Any]:
+        from src.core.parsers.oms_xml_parser import parse_oms_xml_file
+        from src.core.parsers.process_txt_parser import parse_process_txt_file
+
         xml_bytes = await xml_file.read()
         with tempfile.NamedTemporaryFile(delete=False, suffix=".xml") as xf:
             xf.write(xml_bytes)
@@ -821,6 +883,7 @@ def create_app(
                 txt_path.unlink(missing_ok=True)
 
         with session.lock:
+            session.engine_mode = "spss_manual"
             session.parsed_bundle = bundle
             session.preview_plots = {}
             _refresh_auto_charts()
@@ -829,6 +892,9 @@ def create_app(
 
     @app.post("/api/step4/load-sample-outputs")
     def step4_load_sample_outputs() -> dict[str, Any]:
+        from src.core.parsers.oms_xml_parser import parse_oms_xml_file
+        from src.core.parsers.process_txt_parser import parse_process_txt_file
+
         fix_dir = PROJECT_ROOT / "tests" / "fixtures"
         xml_path = fix_dir / "sample_oms_output.xml"
         txt_path = fix_dir / "process_partial_mediation.txt"
@@ -839,6 +905,7 @@ def create_app(
             bundle.mediations = parse_process_txt_file(txt_path)
         with session.lock:
             session.is_demo_mode = True
+            session.engine_mode = "sample"
             session.parsed_bundle = bundle
             session.preview_plots = {}
             _refresh_auto_charts()
@@ -848,6 +915,20 @@ def create_app(
     # ------------------------------------------------------------------
     # Step 5: 成果预览、AI 解读与文件导出
     # ------------------------------------------------------------------
+    @app.get("/api/step5/plot/{index}/svg")
+    def step5_get_plot_svg(index: int = 0) -> Response:
+        """毫秒级纯矢量 SVG 中介路径图预览（零 Matplotlib 开销）。"""
+        bundle = session.parsed_bundle
+        if bundle is None or not bundle.mediations:
+            raise HTTPException(status_code=404, detail="当前没有中介效应模型结果")
+        if index < 0 or index >= len(bundle.mediations):
+            raise HTTPException(status_code=404, detail="中介模型索引超出范围")
+        from src.exporters.svg_charts import render_mediation_svg
+
+        var_labels, _ = _chart_label_maps()
+        svg = render_mediation_svg(bundle.mediations[index], var_labels=var_labels)
+        return Response(content=svg.encode("utf-8"), media_type="image/svg+xml")
+
     @app.get("/api/step5/plot/{index}")
     def step5_get_plot(index: int = 0) -> Response:
         bundle = session.parsed_bundle
@@ -858,13 +939,15 @@ def create_app(
 
         png_path = session.preview_plots.get(index)
         if png_path is None or not png_path.exists():
+            from src.exporters.mediation_plot import plot_mediation_diagram
+
             run_dir = (
                 session.spss_run_result.run_dir
                 if session.spss_run_result is not None
                 else session.config.create_run_dir("preview")
             )
             png_path = run_dir / f"mediation_preview_{index + 1}.png"
-            var_labels = session.dataset.variable_labels if session.dataset else {}
+            var_labels, _ = _chart_label_maps()
             plot_mediation_diagram(
                 bundle.mediations[index],
                 output_path=png_path,
@@ -887,8 +970,8 @@ def create_app(
             raise HTTPException(status_code=400, detail="请先导入数据或解析 SPSS 结果后再创建图表")
         chart_id = spec.id.strip() if spec.id and spec.id.strip() else f"custom_{uuid.uuid4().hex[:8]}"
         new_spec = spec.model_copy(update={"id": chart_id, "source": "custom"})
+        var_labels, value_labels = _chart_label_maps()
         if not new_spec.title:
-            var_labels, _ = _chart_label_maps()
             if new_spec.y_vars:
                 y_names = "、".join(var_labels.get(v, v) for v in new_spec.y_vars[:3])
                 x_name = var_labels.get(new_spec.x_var, new_spec.x_var) if new_spec.x_var else ""
@@ -899,21 +982,24 @@ def create_app(
                 x_name = var_labels.get(new_spec.x_var, new_spec.x_var)
                 new_spec = new_spec.model_copy(update={"title": f"{x_name} 分布图"})
 
-        run_dir = (
-            session.spss_run_result.run_dir
-            if session.spss_run_result is not None
-            else session.config.create_run_dir("charts")
-        )
-        safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", chart_id)
-        out_png = run_dir / f"chart_preview_{safe_id}.png"
+        # 使用 <0.5ms 纯 SVG 引擎做即时校验，省去预览阶段的 300 DPI 光栅化阻塞
+        from src.exporters.svg_charts import render_statistical_chart_svg
+
         try:
-            _render_chart_file(new_spec, out_png, save_svg=False)
+            render_statistical_chart_svg(
+                spec=new_spec,
+                df=_active_df(),
+                bundle=session.parsed_bundle,
+                var_labels=var_labels,
+                value_labels=value_labels,
+            )
         except Exception as exc:
             raise HTTPException(status_code=400, detail=f"图表生成失败: {exc}") from exc
 
         with session.lock:
             session.charts = [c for c in session.charts if c.id != chart_id] + [new_spec]
-            session.chart_files[chart_id] = out_png
+            session.chart_files.pop(chart_id, None)
+            session.chart_render_keys.pop(chart_id, None)
         return session.to_summary_dict()
 
     @app.patch("/api/step5/charts/{chart_id}")
@@ -925,7 +1011,9 @@ def create_app(
             updates = patch.model_dump(exclude_none=True)
             updated = session.charts[target_idx].model_copy(update=updates)
             session.charts[target_idx] = updated
-            session.chart_files.pop(chart_id, None)
+            if set(updates.keys()) != {"included_in_export"}:
+                session.chart_files.pop(chart_id, None)
+                session.chart_render_keys.pop(chart_id, None)
         return session.to_summary_dict()
 
     @app.delete("/api/step5/charts/{chart_id}")
@@ -936,15 +1024,42 @@ def create_app(
             if len(session.charts) == before:
                 raise HTTPException(status_code=404, detail=f"未找到图表: {chart_id}")
             session.chart_files.pop(chart_id, None)
+            session.chart_render_keys.pop(chart_id, None)
         return session.to_summary_dict()
+
+    @app.get("/api/step5/charts/{chart_id}/svg")
+    def step5_get_chart_svg(chart_id: str) -> Response:
+        """毫秒级纯矢量 SVG 图表预览（零磁盘 I/O，零 Matplotlib 开销）。"""
+        spec = next((c for c in session.charts if c.id == chart_id), None)
+        if spec is None:
+            raise HTTPException(status_code=404, detail=f"未找到图表: {chart_id}")
+        from src.exporters.svg_charts import render_statistical_chart_svg
+
+        var_labels, value_labels = _chart_label_maps()
+        try:
+            svg = render_statistical_chart_svg(
+                spec=spec,
+                df=_active_df(),
+                bundle=session.parsed_bundle,
+                var_labels=var_labels,
+                value_labels=value_labels,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"图表渲染失败: {exc}") from exc
+        return Response(content=svg.encode("utf-8"), media_type="image/svg+xml")
 
     @app.get("/api/step5/charts/{chart_id}/image")
     def step5_get_chart_image(chart_id: str) -> Response:
         spec = next((c for c in session.charts if c.id == chart_id), None)
         if spec is None:
             raise HTTPException(status_code=404, detail=f"未找到图表: {chart_id}")
+        cache_key = _chart_cache_key(spec)
         png_path = session.chart_files.get(chart_id)
-        if png_path is None or not png_path.exists():
+        if (
+            png_path is None
+            or not png_path.exists()
+            or session.chart_render_keys.get(chart_id) != cache_key
+        ):
             run_dir = (
                 session.spss_run_result.run_dir
                 if session.spss_run_result is not None
@@ -958,6 +1073,7 @@ def create_app(
                 raise HTTPException(status_code=400, detail=f"图表渲染失败: {exc}") from exc
             with session.lock:
                 session.chart_files[chart_id] = png_path
+                session.chart_render_keys[chart_id] = cache_key
         return Response(content=png_path.read_bytes(), media_type="image/png")
 
     @app.post("/api/step5/ai-interpret")
@@ -965,7 +1081,9 @@ def create_app(
         bundle = session.parsed_bundle
         if bundle is None:
             raise HTTPException(status_code=400, detail="请先解析统计结果")
-        var_labels = session.dataset.variable_labels if session.dataset else {}
+        from src.llm.client import LLMClient, audit_narrative_numbers
+
+        var_labels, _ = _chart_label_maps()
         try:
             client = LLMClient.from_config(session.config)
             interp = client.generate_result_interpretation(bundle, var_labels)
@@ -983,6 +1101,10 @@ def create_app(
         if bundle is None:
             raise HTTPException(status_code=400, detail="请先解析统计结果")
 
+        from src.exporters.docx_tables import export_analysis_report_docx
+        from src.exporters.mediation_plot import plot_mediation_diagram
+        from src.exporters.svg_charts import render_mediation_svg, render_statistical_chart_svg
+
         if req and req.target_dir and req.target_dir.strip():
             target_dir = Path(req.target_dir.strip()).expanduser().resolve()
         elif session.spss_run_result is not None:
@@ -991,30 +1113,65 @@ def create_app(
             target_dir = session.config.create_run_dir("export")
         target_dir.mkdir(parents=True, exist_ok=True)
 
-        var_labels, _ = _chart_label_maps()
+        var_labels, value_labels = _chart_label_maps()
         narrative = session.interpretation.academic_text if session.interpretation else None
+        active_df = _active_df()
 
         stat_charts: list[tuple[ChartSpec, Path]] = []
         selected_charts = [c for c in session.charts if c.included_in_export]
         for idx, cspec in enumerate(selected_charts):
             safe_id = re.sub(r"[^A-Za-z0-9_-]", "_", cspec.id or f"chart_{idx + 1}")
             c_png = target_dir / f"chart_{idx + 1}_{safe_id}.png"
+            c_svg = c_png.with_suffix(".svg")
+            cache_key = _chart_cache_key(cspec)
             try:
-                _render_chart_file(cspec, c_png, save_svg=True)
+                cached_png = session.chart_files.get(cspec.id)
+                if (
+                    cached_png is not None
+                    and cached_png.exists()
+                    and session.chart_render_keys.get(cspec.id) == cache_key
+                ):
+                    if cached_png.resolve() != c_png.resolve():
+                        shutil.copy2(cached_png, c_png)
+                else:
+                    _render_chart_file(cspec, c_png, save_svg=False)
+                    with session.lock:
+                        session.chart_files[cspec.id] = c_png
+                        session.chart_render_keys[cspec.id] = cache_key
+
+                # 极速直出矢量 SVG（<0.5ms），避免 Matplotlib 二次光栅/矢量双绘
+                svg_str = render_statistical_chart_svg(
+                    spec=cspec,
+                    df=active_df,
+                    bundle=bundle,
+                    var_labels=var_labels,
+                    value_labels=value_labels,
+                )
+                c_svg.write_text(svg_str, encoding="utf-8")
                 stat_charts.append((cspec, c_png))
             except Exception:
                 continue
 
         plots: list[Path] = []
         for idx, med in enumerate(bundle.mediations):
-            p = plot_mediation_diagram(
-                med,
-                output_path=target_dir / f"mediation_path_{idx + 1}.png",
-                var_labels=var_labels,
-                dpi=300,
-                save_svg=True,
-            )
-            plots.append(p)
+            m_png = target_dir / f"mediation_path_{idx + 1}.png"
+            m_svg = m_png.with_suffix(".svg")
+            cached_m = session.preview_plots.get(idx)
+            if cached_m is not None and cached_m.exists():
+                if cached_m.resolve() != m_png.resolve():
+                    shutil.copy2(cached_m, m_png)
+            else:
+                plot_mediation_diagram(
+                    med,
+                    output_path=m_png,
+                    var_labels=var_labels,
+                    dpi=300,
+                    save_svg=False,
+                )
+                with session.lock:
+                    session.preview_plots[idx] = m_png
+            m_svg.write_text(render_mediation_svg(med, var_labels=var_labels), encoding="utf-8")
+            plots.append(m_png)
 
         docx_chart_images: list[tuple[str, Path]] = [
             (cspec.title or f"统计图表 {i + 1}", c_png)

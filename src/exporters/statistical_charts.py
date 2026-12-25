@@ -3,21 +3,17 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import TYPE_CHECKING, Any, Optional, Union
 
-import matplotlib
-
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from src.exporters.docx_tables import format_sig_stars
-from src.exporters.mediation_plot import _configure_chinese_font
 from src.schemas.charts import AggregationType, ChartPalette, ChartSpec
 from src.schemas.cleaning import ScaleDimensionConfig, VariableMapping
 from src.schemas.results import DifferenceTestResult, ParsedAnalysisBundle
+
+if TYPE_CHECKING:
+    import matplotlib.pyplot as plt
 
 PALETTES: dict[ChartPalette, list[str]] = {
     # 对标中文教育心理学论文经典深浅蓝柱状图风格
@@ -365,6 +361,8 @@ def _render_bundle_diff_single(
     ax.set_ylabel(spec.y_label or dep_zh, fontsize=10.5, color="#1E293B")
     if spec.x_label:
         ax.set_xlabel(spec.x_label, fontsize=10.5, color="#1E293B")
+    from src.exporters.docx_tables import format_sig_stars
+
     stars = format_sig_stars(diff.p_value)
     stat_note = f"{diff.statistic_name} = {diff.statistic:.3f}, p = {diff.p_value:.4f} {stars}".strip()
     ax.text(0.99, 0.97, stat_note, transform=ax.transAxes, ha="right", va="top", fontsize=9, color="#475569")
@@ -398,10 +396,13 @@ def _render_bundle_freq(ax: plt.Axes, spec: ChartSpec, ft: Any) -> None:
 
 
 def _render_corr_heatmap(
-    ax: plt.Axes,
+    ax: "plt.Axes",
     cm: Any,
     var_labels: Optional[dict[str, str]],
 ) -> None:
+    import matplotlib.pyplot as plt
+    from src.exporters.docx_tables import format_sig_stars
+
     vars_list: list[str] = list(cm.variables)
     n = len(vars_list)
     mat = np.eye(n)
@@ -702,6 +703,13 @@ def render_statistical_chart(
     save_svg: bool = False,
 ) -> Path:
     """将 ChartSpec 渲染为 300 DPI 高清论文统计图表（可选同步导出 SVG）。"""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from src.exporters.mediation_plot import _configure_chinese_font
+
     _configure_chinese_font()
 
     is_heatmap = spec.chart_type == "corr_heatmap"

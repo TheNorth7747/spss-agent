@@ -31,21 +31,21 @@ def build_scale_mapping_prompts(
     mappings: list[VariableMapping],
     scale_description: str,
 ) -> tuple[str, str]:
-    """Prompt 1：量表题项说明 -> 维度与反向计分题 JSON。"""
+    """Prompt 1：量表题项说明 -> 维度与反向计分题 JSON（紧凑契约，大幅节省 Token）。"""
     vars_summary = [
         {"spss_name": m.spss_name, "original_name": m.original_name, "measure": m.measure}
         for m in mappings
     ]
-    schema_json = json.dumps(ScaleStructureSuggestion.model_json_schema(), ensure_ascii=False, indent=2)
     system_prompt = (
-        "你是教育心理学心理测量专家。根据用户提供的问卷字段列表与量表说明，识别量表各维度名称（合法 SPSS 英文变量名，如 Dim_Mot）、"
-        "中文标签、所属题项 spss_name 列表、反向计分题项列表与量表最小/最大值。\n"
-        "必须严格输出符合以下 JSON Schema 的纯 JSON，禁止输出 Markdown 代码块以外的多余解释：\n"
-        f"{schema_json}"
+        "你是教育心理学心理测量专家。根据问卷字段列表与量表说明，识别量表维度、所属题项与反向计分题。\n"
+        "严格输出纯 JSON（不要额外解释），结构如下：\n"
+        '{"dimensions":[{"name":"英文合法SPSS变量名如Motivation","label":"中文维度名","items":["Q1","Q2"],'
+        '"reverse_items":["Q3"],"min_val":1,"max_val":5,"aggregation":"mean"}],'
+        '"attention_check_columns":["Attn_1"],"notes":"可选说明"}'
     )
     user_prompt = (
-        f"可用字段列表：\n{json.dumps(vars_summary, ensure_ascii=False, indent=2)}\n\n"
-        f"用户提供的量表说明：\n{scale_description}"
+        f"字段列表：{json.dumps(vars_summary, ensure_ascii=False, separators=(',', ':'))}\n"
+        f"量表说明：{scale_description}"
     )
     return system_prompt, user_prompt
 
@@ -54,19 +54,26 @@ def build_analysis_plan_prompts(
     available_variables: list[dict[str, str]],
     research_request: str,
 ) -> tuple[str, str]:
-    """Prompt 2：自然语言研究设计 -> AnalysisPipelineConfig JSON。"""
-    schema_json = json.dumps(AnalysisPipelineConfig.model_json_schema(), ensure_ascii=False, indent=2)
+    """Prompt 2：自然语言研究设计 -> AnalysisPipelineConfig JSON（精简契约，较完整 Schema 缩减 ~13×）。"""
     system_prompt = (
-        "你是教育心理学实证统计顾问。将用户的自然语言研究设计转换为严格符合 AnalysisPipelineConfig 的 JSON 配置。\n"
-        "注意：\n"
-        "1. 所有变量名必须严格来自可用字段列表中的 spss_name；\n"
-        "2. 中介配置中 mediators 必须是字符串列表；若 X 为多分类变量请设 x_type='multicategorical' 且 x_is_multicategorical=true；\n"
-        "3. 只输出纯 JSON，严格遵循以下 JSON Schema：\n"
-        f"{schema_json}"
+        "你是教育心理学实证统计顾问。将研究者需求转为严格 JSON 分析配置；"
+        "所有变量名必须严格取自可用变量的 spss_name，未提及的模块留 null 或 []。\n"
+        "多分类自变量中介需设 x_type='multicategorical' 且 x_is_multicategorical=true。\n"
+        "严格输出纯 JSON，结构如下：\n"
+        '{"descriptives":{"categorical_vars":["Gender"],"continuous_vars":["Motivation"]}|null,'
+        '"differences":[{"test_type":"independent_t|paired_t|oneway_anova|ancova","group_var":"Group",'
+        '"group_values":[1,2],"dependent_vars":["PostTest"],"paired_vars":[["Pre","Post"]],'
+        '"covariates":[],"posthoc":"LSD|BONFERRONI|TUKEY|SCHEFFE|GH|NONE"}],'
+        '"correlations":[{"variables":["Motivation","SelfEfficacy"],"method":"pearson|spearman","two_tailed":true}],'
+        '"regressions":[{"dependent_var":"MentalHealth","blocks":[["Gender"],["Motivation"]],"include_vif":true,"standardized":true}],'
+        '"mediations":[{"x":"Motivation","mediators":["SelfEfficacy"],"y":"MentalHealth","covariates":[],'
+        '"x_type":"continuous|binary|multicategorical","x_is_multicategorical":false,'
+        '"standardize_continuous":false,"bootstrap_samples":5000,"model_number":4,"run_process":true,"confidence_level":95}],'
+        '"include_spss_charts":false}'
     )
     user_prompt = (
-        f"可用变量列表：\n{json.dumps(available_variables, ensure_ascii=False, indent=2)}\n\n"
-        f"研究者分析需求：\n{research_request}"
+        f"可用变量：{json.dumps(available_variables, ensure_ascii=False, separators=(',', ':'))}\n"
+        f"研究需求：{research_request}"
     )
     return system_prompt, user_prompt
 
@@ -75,19 +82,17 @@ def build_interpretation_prompts(
     bundle: ParsedAnalysisBundle,
     var_labels: Optional[dict[str, str]] = None,
 ) -> tuple[str, str]:
-    """Prompt 3：精确结果 JSON -> 论文学术描述 + 通俗结论速览（严禁编造数值）。"""
-    schema_json = json.dumps(DualPerspectiveInterpretation.model_json_schema(), ensure_ascii=False, indent=2)
+    """Prompt 3：精确结果 JSON -> 论文学术描述 + 通俗结论速览（紧凑序列化 + 零数值幻觉纪律）。"""
     system_prompt = (
-        "你是教育心理学核心期刊审稿人兼写作助手。请仅依据输入的结构化统计结果 JSON 撰写双视角解读：\n"
-        "1. academic_text：符合中国教育心理学 / APA 规范的论文第四章（研究结果）学术段落；\n"
-        "2. plain_summary：面向非统计专业研究者的通俗核心结论速览。\n"
-        "硬性纪律：文中引用的每一个统计数值（均值、标准差、t/F/β/R²/p/BootCI/效应占比）必须严格来源于输入 JSON，"
-        "严禁自行估算、编造或篡改任何数字。\n"
-        f"请严格输出符合以下 Schema 的纯 JSON：\n{schema_json}"
+        "你是教育心理学核心期刊审稿人兼写作助手。仅依据输入的确定性统计结果 JSON 撰写双视角解读。\n"
+        "硬性纪律：文中每一个统计数值（均值、标准差、t/F/β/R²/p/BootCI/效应占比）必须严格来源于输入 JSON，严禁估算或编造。\n"
+        '严格输出纯 JSON：{"academic_text":"可直接用于论文第四章的APA/中文心理学规范学术段落","plain_summary":"面向研究者的通俗核心结论速览"}'
     )
     payload = {
         "var_labels": var_labels or {},
-        "results": bundle.model_dump(mode="json"),
+        "results": bundle.model_dump(mode="json", exclude_none=True),
     }
-    user_prompt = f"确定性统计结果 JSON：\n{json.dumps(payload, ensure_ascii=False, indent=2)}"
+    user_prompt = (
+        f"统计结果JSON：{json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}"
+    )
     return system_prompt, user_prompt

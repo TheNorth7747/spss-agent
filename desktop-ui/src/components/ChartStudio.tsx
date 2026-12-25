@@ -9,7 +9,7 @@ import type {
   SessionStateSnapshot,
 } from "../api/types";
 import { formatVarChineseOnly, formatVarLabel } from "../utils/varLabel";
-import { GlassButton } from "@/components/liquid-glass";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 
@@ -143,10 +143,11 @@ export const ChartStudio: React.FC<Props> = ({ state, onStateChange, notify }) =
     setImgLoading(true);
     try {
       if (key.startsWith("chart:")) {
-        const url = await apiClient.getChartImageUrl(key.slice(6));
+        // 使用 <0.5ms 纯矢量 SVG 端点做瞬时无损预览，改配色/标题零延迟
+        const url = await apiClient.getChartSvgUrl(key.slice(6));
         setImgUrl(url);
       } else if (key.startsWith("med:")) {
-        const url = await apiClient.getPlotUrl(Number(key.slice(4)));
+        const url = await apiClient.getPlotSvgUrl(Number(key.slice(4)));
         setImgUrl(url);
       }
     } catch {

@@ -7,7 +7,9 @@ import type {
   LLMProvidersPayload,
   LLMProviderView,
 } from "../api/types";
-import { followGlass, GlassButton, GlassTabs } from "@/components/liquid-glass";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { followGlass } from "@/components/liquid-glass/glass-layer";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 
 interface Props {
   open: boolean;

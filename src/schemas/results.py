@@ -201,9 +201,6 @@ class MediationResult(BaseModel):
     suppression_ratio_pct: Optional[float] = None
     conclusion_label_zh: Optional[str] = None
     warning_note: Optional[str] = None
-    suppression_ratio_pct: Optional[float] = None
-    conclusion_label_zh: Optional[str] = None
-    warning_note: Optional[str] = None
 
     paths: list[PathCoefficient] = Field(default_factory=list)
     indirect_effects: list[IndirectEffectResult] = Field(default_factory=list)

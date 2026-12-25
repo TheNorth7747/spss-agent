@@ -299,6 +299,8 @@ export interface SessionStateSnapshot {
   generated_syntax: string;
   oms_balanced: boolean;
   spss_run_result: SPSSRunResult | null;
+  engine_mode?: "native" | "spss_auto" | "spss_manual" | "sample" | null;
+  compute_elapsed_ms?: number | null;
   parsed_bundle: ParsedAnalysisBundle | null;
   interpretation: DualPerspectiveInterpretation | null;
   interpretation_unmatched: string[];

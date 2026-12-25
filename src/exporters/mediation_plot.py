@@ -28,17 +28,23 @@ _CHINESE_FONT_CANDIDATES = (
 )
 
 
+_CHINESE_FONT_CACHE: Optional[str] = None
+
+
 def _configure_chinese_font() -> str:
-    """自动检测系统可用中文字体，避免乱码与负号方块警告。"""
-    available = {f.name for f in fm.fontManager.ttflist}
-    chosen = "DejaVu Sans"
-    for cand in _CHINESE_FONT_CANDIDATES:
-        if cand in available:
-            chosen = cand
-            break
-    plt.rcParams["font.sans-serif"] = [chosen, "DejaVu Sans"]
+    """自动检测系统可用中文字体（仅首调扫描一次并缓存），避免乱码与负号方块警告。"""
+    global _CHINESE_FONT_CACHE
+    if _CHINESE_FONT_CACHE is None:
+        available = {f.name for f in fm.fontManager.ttflist}
+        chosen = "DejaVu Sans"
+        for cand in _CHINESE_FONT_CANDIDATES:
+            if cand in available:
+                chosen = cand
+                break
+        _CHINESE_FONT_CACHE = chosen
+    plt.rcParams["font.sans-serif"] = [_CHINESE_FONT_CACHE, "DejaVu Sans"]
     plt.rcParams["axes.unicode_minus"] = False
-    return chosen
+    return _CHINESE_FONT_CACHE
 
 
 def _display_name(var: str, var_labels: Optional[dict[str, str]]) -> str:

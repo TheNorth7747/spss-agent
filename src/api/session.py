@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import threading
 from pathlib import Path
-from typing import Any, Optional
-
-import pandas as pd
+from typing import TYPE_CHECKING, Any, Optional
 
 from src.config import AppConfig, load_config
-from src.core.data_loader import LoadedDataset
-from src.core.spss_runner import SPSSRunResult
-from src.llm.prompts import DualPerspectiveInterpretation
 from src.schemas.analysis import AnalysisPipelineConfig
 from src.schemas.charts import ChartSpec
 from src.schemas.cleaning import (
@@ -22,21 +18,39 @@ from src.schemas.cleaning import (
 )
 from src.schemas.results import ParsedAnalysisBundle
 
+if TYPE_CHECKING:
+    import pandas as pd
+    from src.core.data_loader import LoadedDataset
+    from src.core.spss_runner import SPSSRunResult
+    from src.llm.prompts import DualPerspectiveInterpretation
 
-def df_preview_records(df: pd.DataFrame, limit: int = 10) -> dict[str, Any]:
+
+def _is_na(val: Any) -> bool:
+    if val is None:
+        return True
+    if isinstance(val, float) and math.isnan(val):
+        return True
+    try:
+        # 兼容 pandas.NA / numpy.nan / NaT 而无需在模块顶层导入 pandas
+        return bool(val != val)
+    except Exception:
+        return False
+
+
+def df_preview_records(df: "pd.DataFrame", limit: int = 10) -> dict[str, Any]:
     """将 DataFrame 前 N 行安全序列化为 JSON 友好格式（NaN -> None）。"""
     head = df.head(limit)
+    cols = [str(c) for c in head.columns]
     rows: list[dict[str, Any]] = []
-    for _, row in head.iterrows():
+    for tup in head.itertuples(index=False, name=None):
         rec: dict[str, Any] = {}
-        for col in head.columns:
-            val = row[col]
-            if pd.isna(val):
-                rec[str(col)] = None
+        for col, val in zip(cols, tup):
+            if _is_na(val):
+                rec[col] = None
             elif hasattr(val, "item"):
-                rec[str(col)] = val.item()
+                rec[col] = val.item()
             else:
-                rec[str(col)] = val
+                rec[col] = val
         rows.append(rec)
     return {
         "columns": [str(c) for c in df.columns],
@@ -83,15 +97,22 @@ class LocalSessionManager:
         self.pipeline_config: Optional[AnalysisPipelineConfig] = None
         self.generated_syntax: str = ""
         self.oms_balanced: bool = False
-        self.spss_run_result: Optional[SPSSRunResult] = None
+        self.spss_run_result: Optional["SPSSRunResult"] = None
+        self.engine_mode: Optional[str] = None
+        self.compute_elapsed_ms: Optional[float] = None
         self.parsed_bundle: Optional[ParsedAnalysisBundle] = None
-        self.interpretation: Optional[DualPerspectiveInterpretation] = None
+        self.interpretation: Optional["DualPerspectiveInterpretation"] = None
         self.interpretation_unmatched: list[str] = []
         self.last_export_dir: Optional[Path] = None
         self.export_artifacts: dict[str, Path] = {}
         self.preview_plots: dict[int, Path] = {}
         self.charts: list[ChartSpec] = []
         self.chart_files: dict[str, Path] = {}
+        self.chart_render_keys: dict[str, str] = {}
+        self._unique_vals_cache_id: Optional[int] = None
+        self._unique_vals_cache: dict[str, list[Any]] = {}
+        self._preview_cache_id: Optional[int] = None
+        self._preview_cache: Optional[dict[str, Any]] = None
 
     @property
     def lock(self) -> threading.RLock:
@@ -117,6 +138,8 @@ class LocalSessionManager:
             self.generated_syntax = ""
             self.oms_balanced = False
             self.spss_run_result = None
+            self.engine_mode = None
+            self.compute_elapsed_ms = None
             self.parsed_bundle = None
             self.interpretation = None
             self.interpretation_unmatched = []
@@ -125,6 +148,11 @@ class LocalSessionManager:
             self.preview_plots = {}
             self.charts = []
             self.chart_files = {}
+            self.chart_render_keys = {}
+            self._unique_vals_cache_id = None
+            self._unique_vals_cache = {}
+            self._preview_cache_id = None
+            self._preview_cache = None
 
     def reset_downstream(self, from_step: int, track_stale: bool = True) -> None:
         """修改前置步骤时清理过期下游状态，并精确记录曾已完成但现已过期的步骤号。"""
@@ -156,6 +184,8 @@ class LocalSessionManager:
                 if track_stale and had_step[5]:
                     new_stale.add(5)
                 self.spss_run_result = None
+                self.engine_mode = None
+                self.compute_elapsed_ms = None
                 self.parsed_bundle = None
                 self.interpretation = None
                 self.interpretation_unmatched = []
@@ -164,6 +194,7 @@ class LocalSessionManager:
                 self.preview_plots = {}
                 self.charts = []
                 self.chart_files = {}
+                self.chart_render_keys = {}
 
             self.stale_steps = sorted(s for s in new_stale if s > from_step)
 
@@ -183,12 +214,20 @@ class LocalSessionManager:
             ds_info = None
             if self.dataset is not None:
                 active_df = self.cleaned_df if self.cleaned_df is not None else self.dataset.df
+                active_id = id(active_df)
+                if self._unique_vals_cache_id != active_id:
+                    self._unique_vals_cache = _extract_column_unique_values(active_df)
+                    self._unique_vals_cache_id = active_id
+                raw_id = id(self.dataset.df)
+                if self._preview_cache_id != raw_id or self._preview_cache is None:
+                    self._preview_cache = df_preview_records(self.dataset.df, limit=10)
+                    self._preview_cache_id = raw_id
                 ds_info = {
                     "file_name": self.dataset_name or "survey",
                     "mappings": [m.model_dump(mode="json") for m in self.dataset.mappings],
                     "variable_labels": self.dataset.variable_labels,
-                    "column_unique_values": _extract_column_unique_values(active_df),
-                    "preview": df_preview_records(self.dataset.df, limit=10),
+                    "column_unique_values": self._unique_vals_cache,
+                    "preview": self._preview_cache,
                 }
             return {
                 "is_demo_mode": self.is_demo_mode,
@@ -223,6 +262,8 @@ class LocalSessionManager:
                     if self.spss_run_result
                     else None
                 ),
+                "engine_mode": self.engine_mode,
+                "compute_elapsed_ms": self.compute_elapsed_ms,
                 "parsed_bundle": (
                     self.parsed_bundle.model_dump(mode="json")
                     if self.parsed_bundle

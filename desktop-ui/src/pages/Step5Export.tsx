@@ -7,13 +7,13 @@ import { ChartStudio } from "../components/ChartStudio";
 import { formatSigStars, formatVarChineseOnly } from "../utils/varLabel";
 import type { PrimaryActionReporter } from "../components/stepPrimaryAction";
 import { useStepPrimaryAction } from "../components/stepPrimaryAction";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import {
-  GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
-  GlassTabs,
-} from "@/components/liquid-glass";
+} from "@/components/liquid-glass/glass-button-group";
+import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 
 interface Props {
@@ -246,7 +246,11 @@ export const Step5Export: React.FC<Props> = ({
           {med.warning_note && <div className="mt-1.5 text-[12.5px]">⚠️ {med.warning_note}</div>}
         </div>
       ) : (
-        <div className="lg-banner info">✅ SPSS 原生统计表已解析就绪，可在下方预览核心指标并导出 Word 三线表。</div>
+        <div className="lg-banner info">
+          {state.engine_mode === "native"
+            ? `⚡ 内置确定性统计引擎计算就绪${state.compute_elapsed_ms != null ? `（耗时 ${state.compute_elapsed_ms.toFixed(1)} ms，与 SPSS 27 口径对齐）` : ""}，可在下方预览核心指标与矢量图表并导出 Word 三线表。`
+            : "✅ SPSS 原生统计表已解析就绪，可在下方预览核心指标并导出 Word 三线表。"}
+        </div>
       )}
 
       <div className="lg-panel flex flex-col gap-3.5">
